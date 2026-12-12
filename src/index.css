@@ -142,6 +142,30 @@
     min-height: 2.75rem;
   }
 
+  .studio-format-sample {
+    background: var(--well);
+  }
+
+  .studio-format-sample svg {
+    max-height: 100%;
+    transition: transform 180ms ease-out;
+  }
+
+  .studio-format[aria-pressed="true"] {
+    border-color: var(--action);
+    box-shadow: inset 0 0 0 1px var(--action);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .studio-format:hover svg {
+      transform: scale(1.05);
+    }
+  }
+
+  .studio-proof {
+    border-top: 2px solid var(--ink);
+  }
+
   .studio-canvas {
     background-color: var(--well);
   }

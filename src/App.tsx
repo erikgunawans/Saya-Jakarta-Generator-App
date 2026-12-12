@@ -1471,7 +1471,7 @@ export default function App() {
       <main id="generator-workspace" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         <section className="studio-intro">
           <div>
-            <h1>{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
+            <h1 className="max-w-5xl">{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
                 ? abadLogoLang === 'en'
                   ? 'Generator for 5 Centuries of Jakarta'
                   : 'Generator 5 Abad Jakarta'
@@ -1565,21 +1565,22 @@ export default function App() {
                   <p className="text-xs font-medium text-brand-quiet">
                     Ukuran & tata letak
                   </p>
-                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                  <div className="mt-3 grid grid-flow-dense grid-cols-2 gap-3">
                     {LAYOUTS.map((layout) => {
                       const selected = layout.id === layoutId;
                       return (
                         <button
                           key={layout.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setLayoutId(layout.id)}
-                          className={`flex flex-col items-stretch gap-2.5 overflow-hidden rounded-lg border p-2.5 text-left transition-colors sm:p-3 ${
+                          className={`studio-format flex flex-col items-stretch gap-3 overflow-hidden rounded-lg border p-2 text-left transition-colors ${
                             selected
                               ? 'border-[#139BFA] bg-brand-surface'
                               : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-brand-surface p-1.5">
+                          <div className="studio-format-sample flex h-20 w-full items-center justify-center overflow-hidden rounded-md p-2 sm:h-24">
                             <LayoutThumbnail
                               layout={layout}
                               scheme={activeScheme}
@@ -3180,13 +3181,12 @@ export default function App() {
 
           {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
           <div className="lg:sticky lg:top-6">
-            <div className="rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="studio-proof rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-quiet">
-                  <h2 className="font-bold text-brand-ink">
+                  <h2 className="w-full text-lg font-semibold leading-tight text-brand-ink">
                     Pratinjau langsung
                   </h2>
-                  <span aria-hidden="true">·</span>
                   {family === '5-abad' ? (
                     <>
                       <span className="tabular-nums">
