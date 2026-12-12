@@ -355,9 +355,73 @@ function fallbackForegroundExtraction(img: HTMLImageElement): string {
   return canvas.toDataURL('image/png');
 }
 
+/**
+ * Trim the uncertain perimeter, then replace its mixed foreground/background
+ * colors with nearby subject colors. The opaque interior is left untouched.
+ */
+function refinePersonEdges(alpha: Uint8Array, image: ImageData) {
+  const { width, height, data } = image;
+  const radius = Math.max(1, Math.min(7, Math.round(Math.min(width, height) * 0.006)));
+  const horizontal = new Uint8Array(alpha.length);
+  const inner = new Uint8Array(alpha.length);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      let coverage = alpha[index];
+      for (let dx = -radius; dx <= radius && coverage > 0; dx++) {
+        if (x + dx >= 0 && x + dx < width) coverage = Math.min(coverage, alpha[index + dx]);
+      }
+      horizontal[index] = coverage;
+    }
+  }
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      let coverage = horizontal[index];
+      for (let dy = -radius; dy <= radius && coverage > 0; dy++) {
+        if (y + dy >= 0 && y + dy < height) coverage = Math.min(coverage, horizontal[index + dy * width]);
+      }
+      inner[index] = coverage;
+    }
+  }
+
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (let i = 0; i < alpha.length; i++) {
+    const pixel = i * 4;
+    const coverage = Math.round(inner[i] * Math.min(1, alpha[i] / 230));
+    data[pixel + 3] = coverage;
+    if (coverage === 0 || coverage >= 250) continue;
+
+    const x = i % width;
+    const y = Math.floor(i / width);
+    // Only sample pixels guaranteed to be left untouched by this pass.
+    let donor = -1;
+    for (let distance = 1; distance <= radius * 3 && donor < 0; distance++) {
+      for (const [dx, dy] of directions) {
+        const sampleX = x + dx * distance;
+        const sampleY = y + dy * distance;
+        if (sampleX < 0 || sampleX >= width || sampleY < 0 || sampleY >= height) continue;
+        const sample = sampleY * width + sampleX;
+        if (inner[sample] >= 250) {
+          donor = sample * 4;
+          break;
+        }
+      }
+    }
+    if (donor < 0) continue;
+    const weight = 1 - coverage / 255;
+    for (let channel = 0; channel < 3; channel++) {
+      data[pixel + channel] += (data[donor + channel] - data[pixel + channel]) * weight;
+    }
+  }
+}
+
 async function extractForeground(
   sourceImg: HTMLImageElement,
   treatment: 'A' | 'B',
+  onModelReady?: () => void,
 ): Promise<string> {
   const maxDim = 1400;
   const scale = Math.min(1, maxDim / Math.max(sourceImg.naturalWidth, sourceImg.naturalHeight));
@@ -373,6 +437,10 @@ async function extractForeground(
   ctx.drawImage(sourceImg, 0, 0, w, h);
 
   const segmenter = await getSegmenter(treatment);
+  if (onModelReady) {
+    onModelReady();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }
   const result = segmenter.segment(workCanvas);
   const noSubject = 'Subjek belum dapat dipisahkan. Coba potret yang lebih jelas atau unggah PNG transparan.';
   try {
@@ -381,23 +449,42 @@ async function extractForeground(
     const confidence = result.confidenceMasks?.length ? mask.getAsFloat32Array() : null;
     const categories = confidence ? null : mask.getAsUint8Array();
     const imageData = ctx.getImageData(0, 0, w, h);
-    let visible = 0;
-    let clear = 0;
+    const alpha = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
-      const maskRow = Math.floor(y * mask.height / h) * mask.width;
+      const maskY = Math.max(0, Math.min(mask.height - 1, (y + 0.5) * mask.height / h - 0.5));
+      const y0 = Math.floor(maskY);
+      const y1 = Math.min(y0 + 1, mask.height - 1);
+      const blendY = maskY - y0;
       for (let x = 0; x < w; x++) {
-        const sample = maskRow + Math.floor(x * mask.width / w);
-        const coverage = confidence
-          ? Math.max(0, Math.min(1, (confidence[sample] - 0.25) / (0.72 - 0.25)))
-          : Number(categories![sample] > 0);
-        const pixel = (y * w + x) * 4 + 3;
-        const alpha = Math.round(imageData.data[pixel] * coverage);
-        imageData.data[pixel] = alpha;
-        if (alpha > 24) visible++;
-        if (alpha <= 24) clear++;
+        const maskX = Math.max(0, Math.min(mask.width - 1, (x + 0.5) * mask.width / w - 0.5));
+        const x0 = Math.floor(maskX);
+        const x1 = Math.min(x0 + 1, mask.width - 1);
+        const blendX = maskX - x0;
+        let coverage: number;
+        if (confidence) {
+          const top = confidence[y0 * mask.width + x0] * (1 - blendX) + confidence[y0 * mask.width + x1] * blendX;
+          const bottom = confidence[y1 * mask.width + x0] * (1 - blendX) + confidence[y1 * mask.width + x1] * blendX;
+          const score = top * (1 - blendY) + bottom * blendY;
+          coverage = Math.max(0, Math.min(1, (score - 0.38) / (0.86 - 0.38)));
+        } else {
+          coverage = Number(categories![Math.round(maskY) * mask.width + Math.round(maskX)] > 0);
+        }
+        const index = y * w + x;
+        alpha[index] = Math.round(imageData.data[index * 4 + 3] * coverage);
       }
     }
 
+    if (confidence) {
+      refinePersonEdges(alpha, imageData);
+    } else {
+      for (let i = 0; i < alpha.length; i++) imageData.data[i * 4 + 3] = alpha[i];
+    }
+
+    let visible = 0;
+    for (let i = 0; i < alpha.length; i++) {
+      if (imageData.data[i * 4 + 3] > 24) visible++;
+    }
+    const clear = alpha.length - visible;
     if (Math.min(visible, clear) < w * h * 0.015) throw new Error(noSubject);
     ctx.putImageData(imageData, 0, 0);
     return workCanvas.toDataURL('image/png');
@@ -418,13 +505,17 @@ export async function segmentInBrowser(
 }
 
 /** Isolate the citizen for the raised portrait treatment. An unsuccessful mask must remain recoverable. */
-export async function segmentCitizenPortrait(source: HTMLImageElement): Promise<{
+export async function prepareCitizenSegmentation(): Promise<void> {
+  await getSegmenter('A');
+}
+
+export async function segmentCitizenPortrait(source: HTMLImageElement, onModelReady?: () => void): Promise<{
   image: HTMLImageElement;
   metrics: SubjectMetrics;
 }> {
   if (hasRealTransparency(source, 24)) return { image: source, metrics: computeSubjectMetrics(source) };
   const image = new Image();
-  image.src = await extractForeground(source, 'A');
+  image.src = await extractForeground(source, 'A', onModelReady);
   await image.decode();
   return { image, metrics: computeSubjectMetrics(image) };
 }

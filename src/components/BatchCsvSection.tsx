@@ -586,6 +586,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
     <section
       ref={sectionRef}
       id="batch-csv-export"
+      tabIndex={-1}
       onDragOver={(e) => {
         e.preventDefault();
         if (!isDraggingBatch) setIsDraggingBatch(true);
@@ -596,7 +597,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         }
       }}
       onDrop={(e) => void handleBatchDrop(e)}
-      className={`mt-8 rounded-xl border bg-brand-surface p-5 transition-colors sm:p-6 ${
+      className={`studio-editor-panel mt-8 rounded-xl border bg-brand-surface p-5 transition-colors sm:p-6 ${
         isDraggingBatch
           ? 'border-[#139BFA]'
           : 'border-brand-line'
@@ -741,7 +742,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
               id="batch-photo-filter"
               value={batchPhotoFilter}
               onChange={(e) => setBatchPhotoFilter(e.target.value as PhotoFilterId)}
-              className="min-w-0 flex-1 rounded-md border border-brand-line bg-brand-surface px-2 py-1 text-[11px] font-medium text-brand-ink outline-none focus:border-[#139BFA]"
+              className="min-w-0 flex-1 rounded-md border border-brand-line bg-brand-surface px-2 py-1 text-[11px] font-medium text-brand-ink"
             >
               {PHOTO_FILTERS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -755,7 +756,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
 
       {/* CSV Parse Error */}
       {csvError && (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#FC482E] bg-brand-surface p-3 text-xs font-medium text-brand-ink">
+        <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg border border-[#FC482E] bg-brand-surface p-3 text-xs font-medium text-brand-ink">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FC482E]" />
           <span>{csvError}</span>
         </div>
@@ -1015,12 +1016,15 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
             </table>
           </div>
 
+          <p role="status" className="sr-only">
+            {isExportingZip ? 'Ekspor ZIP sedang berlangsung.' : exportError || exportSummary || ''}
+          </p>
           {/* Progress / Summary / Export Footer */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1">
+          <div className="studio-batch-footer mt-4 rounded-lg border border-brand-line p-4">
+            <div className="min-w-0">
               {isExportingZip && exportProgress ? (
                 <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-medium text-brand-ink tabular-nums">
+                  <div className="flex items-center gap-2 text-sm font-medium text-brand-ink tabular-nums">
                     <Loader2 className="h-4 w-4 animate-spin text-[#139BFA]" />
                     <span>
                       Mengekspor {exportProgress.current} / {exportProgress.total}:{' '}
@@ -1030,6 +1034,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                     </span>
                   </div>
                   <progress
+                    aria-label="Progres ekspor ZIP"
                     value={exportProgress.current}
                     max={exportProgress.total}
                     className="h-1.5 w-full max-w-md overflow-hidden rounded-full accent-[#139BFA] [&::-moz-progress-bar]:bg-[#139BFA] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-brand-surface [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[#139BFA]"
@@ -1042,8 +1047,8 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                   {exportSummary}
                 </p>
               ) : (
-                <div className="text-xs font-medium text-brand-quiet tabular-nums">
-                  <span>{readyRows.length} siap diekspor</span>
+                <div className="text-sm text-brand-quiet tabular-nums">
+                  <span className="font-semibold text-brand-ink">{readyRows.length} siap diekspor</span>
                   <span aria-hidden="true"> · </span>
                   <span>{evaluatedRows.length} total baris</span>
                   {evaluatedRows.length - readyRows.length > 0 && (

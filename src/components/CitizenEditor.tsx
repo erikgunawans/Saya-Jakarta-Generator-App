@@ -17,7 +17,7 @@ const formats = [
 
 const button = 'rounded-lg border border-brand-line px-3 py-2 text-sm font-medium hover:border-[#139BFA]';
 const activeButton = button + ' bg-brand-inverse text-brand-inverse';
-const section = 'min-w-0 rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5';
+const section = 'studio-editor-panel min-w-0 rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5';
 const field = 'mt-1.5 block w-full rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-normal';
 
 type Portrait = { image: HTMLImageElement; source: string; name: string };
@@ -188,7 +188,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
   const pendingSegmentation = style === 'B' && portrait && !isolated;
   if (!active) return null;
   return (
-    <section aria-label="Ekspresi pribadi" className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)] lg:items-start">
+    <section aria-label="Ekspresi pribadi" className="studio-citizen-workspace grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)] lg:items-start">
       <div className="grid min-w-0 gap-5">
         <section className={section}>
           <h2 className="text-lg font-bold">Potret Saya Jakarta</h2>
@@ -314,7 +314,11 @@ export function CitizenEditor({ active }: { active: boolean }) {
       <section className={`${section} order-first lg:sticky lg:top-5 lg:order-last`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold">Pratinjau potret</h2>
-          <span className="text-xs">{format.size.width} × {format.size.height} px</span>
+          <p aria-live="polite" aria-atomic="true" className="w-full text-sm tabular-nums">
+            <span className="font-semibold">{format.label}</span>
+            {' · '}
+            <span className="whitespace-nowrap">{format.size.width} × {format.size.height} px</span>
+          </p>
         </div>
         <div className="studio-canvas mt-3 flex justify-center rounded-xl p-3 sm:p-5">
           <canvas ref={preview} aria-label="Pratinjau potret Saya Jakarta"

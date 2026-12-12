@@ -866,9 +866,49 @@ export async function renderCampaignCanvas(
   canvas: HTMLCanvasElement,
   params: RenderParams,
 ): Promise<AbadLogoPlacement> {
+  const draw = await prepareCampaignCanvas(params);
+  return draw(canvas);
+}
+
+// Load fonts and logos once so interactive previews can draw on the input frame.
+export async function prepareCampaignCanvas(params: RenderParams) {
+  const { layout, scheme, logoLang = 'id' } = params;
+  await ensureFontsLoaded();
+
+  const colors = resolveSchemeColors(layout, scheme);
+  const abadCenterX = layout.abad.x + layout.abad.w / 2;
+  const abadInPhotoPanel =
+    !layout.isSingleBackground &&
+    abadCenterX >= layout.photoPanel.x &&
+    abadCenterX <= layout.photoPanel.x + layout.photoPanel.w;
+  const abadBg = abadInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg;
+  const abadSrc = getAbadLogoSrc(abadBg, logoLang);
+  const sjSrc = getSayaJakartaLogoSrc(colors.quotePanelBg);
+
+  const [crestLogo, abadLogo, sjLogo] = await Promise.all([
+    loadMeasuredLogo(LOGO_ASSETS.crest),
+    loadMeasuredLogo(abadSrc),
+    loadMeasuredLogo(sjSrc),
+  ]);
+
+  const assets = { colors, abadSrc, crestLogo, abadLogo, sjLogo };
+  return (canvas: HTMLCanvasElement, adjustments?: Pick<RenderParams, 'caption' | 'photoOffsetX' | 'photoOffsetY' | 'photoScale' | 'exportScale'>) =>
+    drawCampaignCanvas(canvas, { ...params, ...adjustments }, assets);
+}
+
+function drawCampaignCanvas(
+  canvas: HTMLCanvasElement,
+  params: RenderParams,
+  assets: {
+    colors: ReturnType<typeof resolveSchemeColors>;
+    abadSrc: string;
+    crestLogo: MeasuredLogo;
+    abadLogo: MeasuredLogo;
+    sjLogo: MeasuredLogo;
+  },
+): AbadLogoPlacement {
   const {
     layout,
-    scheme,
     treatment,
     caption,
     logoLang = 'id',
@@ -884,24 +924,8 @@ export async function renderCampaignCanvas(
     exportScale = 1,
   } = params;
 
-  await ensureFontsLoaded();
-
-  const colors = resolveSchemeColors(layout, scheme);
+  const { colors, abadSrc, crestLogo, abadLogo, sjLogo } = assets;
   const textHex = getContrastHex(colors.quotePanelBg);
-  const abadCenterX = layout.abad.x + layout.abad.w / 2;
-  const abadInPhotoPanel =
-    !layout.isSingleBackground &&
-    abadCenterX >= layout.photoPanel.x &&
-    abadCenterX <= layout.photoPanel.x + layout.photoPanel.w;
-  const abadBg = abadInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg;
-  const abadSrc = getAbadLogoSrc(abadBg, logoLang);
-  const sjSrc = getSayaJakartaLogoSrc(colors.quotePanelBg);
-
-  const [crestLogo, abadLogo, sjLogo] = await Promise.all([
-    loadMeasuredLogo(LOGO_ASSETS.crest),
-    loadMeasuredLogo(abadSrc),
-    loadMeasuredLogo(sjSrc),
-  ]);
 
   canvas.width = Math.round(layout.width * exportScale);
   canvas.height = Math.round(layout.height * exportScale);

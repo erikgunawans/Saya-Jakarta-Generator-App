@@ -736,6 +736,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    app.get(/^\/assets\/(vision_wasm_[\w-]+\.wasm)$/, (req, res, next) => {
+      res.vary('Accept-Encoding');
+      const compressed = path.join(distDir, 'assets', req.params[0] + '.gz');
+      if (req.acceptsEncodings('gzip', 'identity') !== 'gzip' || !fs.existsSync(compressed)) {
+        next();
+        return;
+      }
+      res.type('application/wasm');
+      res.set('Content-Encoding', 'gzip');
+      res.sendFile(compressed, { acceptRanges: false });
+    });
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

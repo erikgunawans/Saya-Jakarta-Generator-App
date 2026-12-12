@@ -11,6 +11,9 @@ import {
   Grid3x3,
   ImagePlus,
   Languages,
+  LayoutTemplate,
+  Quote,
+  ScanFace,
   Loader2,
   Moon,
   RotateCcw,
@@ -373,6 +376,7 @@ export default function App() {
   const [exportError, setExportError] = useState('');
   const [renderError, setRenderError] = useState<string | null>(null);
 
+  const previewHeadingRef = useRef<HTMLHeadingElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const batchSectionRef = useRef<HTMLElement | null>(null);
   const cutoutJobRef = useRef(0);
@@ -862,7 +866,14 @@ export default function App() {
       }
     }
 
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    requestAnimationFrame(() => {
+      const heading = previewHeadingRef.current;
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    });
   };
 
   const handleTreatmentChange = (nextTreatment: TreatmentId) => {
@@ -1474,23 +1485,23 @@ export default function App() {
       </header>
 
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
-      <main id="generator-workspace" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+      <main id="generator-workspace" tabIndex={-1} className="studio-main mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:py-6">
         {quickStoryStarted && <QuickStory active={quickStoryOpen} onExit={() => {
           setQuickStoryOpen(false);
           requestAnimationFrame(() => quickStoryLauncher.current?.focus());
         }} />}
-        <div hidden={quickStoryOpen}>
+        <div hidden={quickStoryOpen} className="studio-workspace">
         <section className="studio-intro">
           <div className="studio-intro-copy">
             <h1 className="max-w-5xl">{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
                 ? abadLogoLang === 'en'
                   ? 'Generator for 5 Centuries of Jakarta'
                   : 'Generator 5 Abad Jakarta'
-                : 'Generator Saya … Jakarta'}</h1>
+                : 'Generator “Saya … Jakarta”'}</h1>
             <p>{family === 'ekspresi-pribadi'
               ? 'Bagikan potret dan harapan Anda untuk Jakarta.'
               : 'Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda.'}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="studio-intro-actions mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
               <button type="button" ref={quickStoryLauncher}
                 className="min-h-11 rounded-lg bg-brand-inverse px-3 py-2 font-semibold text-brand-inverse"
                 onClick={() => {
@@ -1517,13 +1528,15 @@ export default function App() {
             />
           </div>
         </section>
+        <div className="studio-workspace-nav">
         <div
           role="tablist"
           aria-label="Pilih keluarga template"
-          className="studio-tabs mb-6 mt-4 grid grid-cols-3 gap-2 border-b border-brand-line"
+          className="studio-tabs grid min-w-0 grid-cols-3 gap-1"
         >
           {TEMPLATE_FAMILIES.map((item, index) => {
             const active = item.id === family;
+            const Icon = item.id === '5-abad' ? LayoutTemplate : item.id === 'ekspresi-pribadi' ? ScanFace : Quote;
             return (
               <button
                 key={item.id}
@@ -1546,47 +1559,42 @@ export default function App() {
                   handleFamilyChange(TEMPLATE_FAMILIES[next].id);
                   event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
                 }}
-                className="flex min-w-0 flex-col items-start rounded-t-lg px-2 py-3 text-left text-brand-ink sm:px-4"
+                className="studio-family-tab min-w-0 text-left text-brand-ink"
               >
-                <div className="text-sm font-semibold leading-tight sm:text-base">{item.label}</div>
-                <div className="mt-1 text-xs leading-snug text-brand-quiet">
-                  {item.subtitle}
-                </div>
+                <Icon aria-hidden="true" size={18} strokeWidth={1.7} className="studio-tab-icon" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold leading-tight sm:text-base">
+                    {item.id === 'ekspresi-pribadi' ? <>
+                      <span className="sm:hidden">Ekspresi pribadi</span>
+                      <span className="hidden sm:inline">{item.label}</span>
+                    </> : item.label}
+                  </span>
+                  <span className="studio-family-subtitle mt-1 block text-xs leading-snug text-brand-quiet">
+                    {item.subtitle}
+                  </span>
+                </span>
               </button>
             );
           })}
         </div>
+        <button type="button" className="studio-batch-jump"
+          onClick={() => {
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            batchSectionRef.current?.focus({ preventScroll: true });
+            batchSectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
+          }}>
+          <FolderArchive aria-hidden="true" size={17} strokeWidth={1.7} />
+          Ekspor dari CSV
+        </button>
+        </div>
 
         <CitizenEditor active={family === 'ekspresi-pribadi'} />
-        {family !== 'ekspresi-pribadi' && <div className="flex flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:items-start">
+        {family !== 'ekspresi-pribadi' && <div className="studio-campaign-workspace flex min-w-0 flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(340px,380px)_minmax(0,1fr)] lg:items-start">
           {/* LEFT COLUMN: 4 Steps */}
           <div id="campaign-editing" tabIndex={-1} className="space-y-6 scroll-mt-4">
-            {/* Quick jump to Batch CSV -> ZIP section */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-surface px-4 py-3">
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-brand-ink">
-                  Ekspor banyak baris sekaligus?
-                </div>
-                <div className="mt-0.5 text-[11px] font-normal text-brand-quiet">
-                  Unggah CSV dan unduh semua gambar dalam satu berkas ZIP.
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                  batchSectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline whitespace-nowrap shrink-0"
-              >
-                <FolderArchive className="h-3.5 w-3.5" />
-                <span>Ekspor dari CSV</span>
-              </button>
-            </div>
-
             {/* Step 1: Pilih template */}
             {family === 'saya-jakarta' ? (
-              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+              <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
                 <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   1. Pilih template
                 </h2>
@@ -1704,7 +1712,7 @@ export default function App() {
                 </div>
               </section>
             ) : (
-              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+              <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
                 <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   1. Pilih template
                 </h2>
@@ -1775,15 +1783,32 @@ export default function App() {
                     aria-label="Kategori format 5 Abad Jakarta"
                     className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-brand-line bg-brand-surface p-1"
                   >
-                    {ABAD_DELIVERABLE_GROUPS.map((grp) => {
+                    {ABAD_DELIVERABLE_GROUPS.map((grp, index) => {
                       const active = grp.id === abadDeliverableGroup;
                       return (
                         <button
                           key={grp.id}
                           type="button"
                           role="tab"
+                          id={`abad-format-${grp.id}`}
                           aria-selected={active}
+                          aria-controls="abad-format-panel"
+                          tabIndex={active ? 0 : -1}
                           onClick={() => setAbadDeliverableGroup(grp.id)}
+                          onKeyDown={event => {
+                            const count = ABAD_DELIVERABLE_GROUPS.length;
+                            const destinations: Record<string, number> = {
+                              ArrowRight: (index + 1) % count,
+                              ArrowLeft: (index + count - 1) % count,
+                              Home: 0,
+                              End: count - 1,
+                            };
+                            const next = destinations[event.key];
+                            if (next === undefined) return;
+                            event.preventDefault();
+                            setAbadDeliverableGroup(ABAD_DELIVERABLE_GROUPS[next].id);
+                            event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
+                          }}
                           className={`rounded-md px-2 py-1.5 text-center transition-colors ${
                             active
                               ? 'bg-brand-inverse text-brand-inverse'
@@ -1799,7 +1824,8 @@ export default function App() {
                   </div>
 
                   {/* Format Cards in Active Deliverable Category */}
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div id="abad-format-panel" role="tabpanel" aria-labelledby={`abad-format-${abadDeliverableGroup}`}
+                    className="mt-3 grid grid-cols-2 gap-3">
                     {ABAD_SIZE_LIST.filter(
                       (sz) => sz.deliverableGroup === abadDeliverableGroup,
                     ).map((sz) => {
@@ -2277,7 +2303,7 @@ export default function App() {
             )}
 
             {/* Step 2: Unggah foto */}
-            <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+            <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
               <h2 className="text-base font-bold tracking-tight text-brand-ink">
                 2. Unggah foto
               </h2>
@@ -2657,7 +2683,7 @@ export default function App() {
             </section>
 
             {/* Step 3: Atur posisi & filter foto */}
-            <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+            <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   3. Atur posisi & filter foto
@@ -2813,7 +2839,7 @@ export default function App() {
 
             {/* Step 4: Family-specific text inputs */}
             {family === 'saya-jakarta' ? (
-              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+              <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-bold tracking-tight text-brand-ink">
                     4. Tulis kalimat
@@ -2839,7 +2865,7 @@ export default function App() {
                     onChange={(e) => setMiddleCaption(e.target.value)}
                     onBlur={() => setMiddleCaption(parsedCaption.cleanedMiddle)}
                     placeholder="Tulis isi kalimat Anda…"
-                    className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-medium text-brand-ink outline-none placeholder:text-brand-quiet"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-medium text-brand-ink placeholder:text-brand-quiet"
                   />
                   <span className="flex items-center border-l border-brand-line bg-brand-surface px-3 text-sm font-bold text-brand-ink select-none">
                     Jakarta.
@@ -2909,7 +2935,7 @@ export default function App() {
                 )}
               </section>
             ) : (
-              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+              <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-bold tracking-tight text-brand-ink">
                     4. Tulis narasi 5 Abad
@@ -2955,7 +2981,7 @@ export default function App() {
                           ? 'For example, culinary heritage in Glodok, MRT night transit, coastal resilience...'
                           : 'Mis. kuliner legendaris Glodok, mobilitas MRT, festival ruang publik...'
                       }
-                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
+                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink placeholder:text-brand-quiet"
                     />
                   </div>
 
@@ -3013,7 +3039,7 @@ export default function App() {
                       id="abad-century-era"
                       value={centuryEra}
                       onChange={(e) => setCenturyEra(e.target.value as AbadCenturyEraId)}
-                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-2.5 py-2 text-xs font-medium text-brand-ink outline-none focus:border-[#139BFA]"
+                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-2.5 py-2 text-xs font-medium text-brand-ink"
                     >
                       {ABAD_CENTURY_ERAS.map((era) => (
                         <option key={era.id || 'all-eras'} value={era.id}>
@@ -3074,7 +3100,7 @@ export default function App() {
                     onChange={(e) => setAbadHeadline(e.target.value)}
                     onBlur={() => setAbadHeadline(abadHeadlineAudit.sanitized)}
                     placeholder="Tulis judul dalam sentence case (maksimal 3 baris)..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-bold text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-bold text-brand-ink placeholder:text-brand-quiet"
                   />
                 </div>
 
@@ -3098,7 +3124,7 @@ export default function App() {
                     onChange={(e) => setAbadSubheadline(e.target.value)}
                     onBlur={() => setAbadSubheadline(abadSubheadlineAudit.sanitized)}
                     placeholder="Tulis sub-judul..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-medium text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-medium text-brand-ink placeholder:text-brand-quiet"
                   />
                 </div>
 
@@ -3122,7 +3148,7 @@ export default function App() {
                     onChange={(e) => setAbadBodyCopy(e.target.value)}
                     onBlur={() => setAbadBodyCopy(abadBodyAudit.sanitized)}
                     placeholder="Tulis teks isi pendamping..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-normal text-brand-ink placeholder:text-brand-quiet"
                   />
                 </div>
 
@@ -3145,7 +3171,7 @@ export default function App() {
                     onChange={(e) => setAbadSocialCaption(e.target.value)}
                     onBlur={() => setAbadSocialCaption(brandSentenceCase(abadSocialCaption))}
                     placeholder="Tulis keterangan dan tagar resmi…"
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs leading-relaxed font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs leading-relaxed font-normal text-brand-ink placeholder:text-brand-quiet"
                   />
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-brand-ink">
@@ -3212,36 +3238,32 @@ export default function App() {
 
           {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
           <div className="lg:sticky lg:top-6">
-            <div className="studio-proof rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-quiet">
-                  <h2 className="w-full text-lg font-semibold leading-tight text-brand-ink">
+            <div className="studio-proof overflow-hidden rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
+              <div className="studio-proof-header mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0 space-y-1">
+                  <h2 ref={previewHeadingRef} tabIndex={-1} className="scroll-mt-6 text-lg font-semibold leading-tight text-brand-ink">
                     Pratinjau langsung
                   </h2>
-                  {family === '5-abad' ? (
-                    <>
-                      <span className="tabular-nums">
-                        {activeAbadTemplate.id} · {activeAbadSize.name} ({activeAbadSize.width}×
-                        {activeAbadSize.height})
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {coBrandingSystem === 'sistem-02'
-                          ? `Sistem 02 (${coBrandingLockup === 'center' ? 'tengah' : 'kiri'})`
-                          : 'Sistem 01'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{abadLogoLang === 'en' ? 'English' : 'Indonesia'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="tabular-nums">
-                        {activeLayout.id} ({activeLayout.width}×{activeLayout.height})
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{activeScheme.id}</span>
-                    </>
-                  )}
+                  <p aria-live="polite" aria-atomic="true" className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-brand-ink">
+                    <span className="font-semibold">
+                      {family === '5-abad' ? activeAbadTemplate.name : activeLayout.name}
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      <span aria-hidden="true" className="mr-2">·</span>
+                      {currentCanvasWidth} × {currentCanvasHeight} px
+                    </span>
+                  </p>
+                  <p className="text-xs text-brand-quiet">
+                    {family === '5-abad'
+                      ? [
+                          activeAbadSize.name,
+                          coBrandingSystem === 'sistem-02'
+                            ? `Sistem 02 (${coBrandingLockup === 'center' ? 'tengah' : 'kiri'})`
+                            : 'Sistem 01',
+                          abadLogoLang === 'en' ? 'English' : 'Indonesia',
+                        ].join(' · ')
+                      : `${activeLayout.id} · ${activeScheme.id}`}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2.5">
@@ -3262,7 +3284,7 @@ export default function App() {
                     }`}
                   >
                     <Grid3x3 className="h-3.5 w-3.5" />
-                    <span>
+                    <span className="studio-grid-label">
                       Grid {layoutGrid.columnCount}×{layoutGrid.rowCount}
                     </span>
                   </button>
@@ -3309,7 +3331,7 @@ export default function App() {
                   </div>
                 )}
 
-              <div className="studio-canvas flex items-center justify-center rounded-xl p-3 sm:p-5">
+              <div className="studio-canvas flex items-center justify-center rounded-lg p-2 sm:p-4">
                 <div className="relative inline-flex max-w-full items-center justify-center">
                   <canvas
                     ref={previewCanvasRef}

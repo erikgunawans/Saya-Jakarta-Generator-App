@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import { gzipSync } from 'node:zlib';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
@@ -9,6 +10,19 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'compress-vision-runtime',
+        generateBundle(_options, bundle) {
+          for (const asset of Object.values(bundle)) {
+            if (asset.type !== 'asset' || !/vision_wasm_.*\.wasm$/.test(asset.fileName)) continue;
+            this.emitFile({
+              type: 'asset',
+              fileName: asset.fileName + '.gz',
+              source: gzipSync(asset.source, { level: 9 }),
+            });
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
