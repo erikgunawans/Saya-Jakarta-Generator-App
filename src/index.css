@@ -1,49 +1,78 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Pedoman Identitas Visual 2.11–2.15:
-   Familjen Grotesk Variable — Regular (400) Body Copy, Medium (500) Sub-headlines, Bold (700) Headlines */
 @font-face {
   font-family: 'Familjen Grotesk';
-  src:
-    url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype-variations'),
-    url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype');
+  src: url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
 
+@theme {
+  --font-sans: 'Familjen Grotesk', sans-serif;
+}
+
+@theme inline {
+  --color-brand-surface: var(--surface);
+  --color-brand-ink: var(--ink);
+  --color-brand-quiet: var(--ink);
+  --color-brand-line: var(--ink);
+}
+
+/* Inverse surfaces and their labels swap roles together in both themes. */
+@utility bg-brand-inverse {
+  background-color: var(--ink);
+}
+
+@utility text-brand-inverse {
+  color: var(--surface);
+}
+
 @layer base {
-  html,
+  :root {
+    --surface: #FFFFFF;
+    --ink: #0C121D;
+    color-scheme: light;
+  }
+
+  :root.dark {
+    --surface: #0C121D;
+    --ink: #FFFFFF;
+    color-scheme: dark;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
+    font-weight: 400;
+    color: var(--ink);
+    background-color: var(--surface);
+  }
+
+  h1, h2, h3 {
+    font-weight: 700;
+  }
+
+  h4, h5, h6, label, legend {
     font-weight: 500;
   }
 
-  button,
-  [role="button"],
-  input[type="checkbox"],
-  input[type="range"] {
+  button, [role="button"], input[type="checkbox"], input[type="range"] {
     cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #139BFA;
+    outline-offset: 2px;
   }
 }
 
-.checkerboard-bg {
-  background-color: #f3f4f6;
-  background-image:
-    linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
-    linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
-    linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-}
-
-.dark .checkerboard-bg {
-  background-color: #162032;
-  background-image:
-    linear-gradient(45deg, #1f2d44 25%, transparent 25%),
-    linear-gradient(-45deg, #1f2d44 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #1f2d44 75%),
-    linear-gradient(-45deg, transparent 75%, #1f2d44 75%);
+@layer utilities {
+  .bg-brand-inverse:disabled {
+    background-color: var(--surface);
+    color: var(--ink);
+    outline: 1px dashed var(--ink);
+    outline-offset: -1px;
+    opacity: 1;
+  }
 }

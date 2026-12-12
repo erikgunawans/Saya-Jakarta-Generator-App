@@ -1,6 +1,6 @@
 {
-  "name": "Saya … Jakarta Generator",
-  "description": "Buat visual kampanye resmi Saya … Jakarta dengan mudah: pilih template, unggah foto, tulis kalimat, dan unduh PNG.",
+  "name": "Generator 5 Abad Jakarta",
+  "description": "Buat visual kampanye 5 Abad Jakarta dan Saya … Jakarta. Pilih template, tambahkan foto dan teks, lalu unduh hasilnya.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

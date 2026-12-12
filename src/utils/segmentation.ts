@@ -1,4 +1,6 @@
-import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
+import type { ImageSegmenter } from '@mediapipe/tasks-vision';
+import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
+import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 
 export interface SubjectMetrics {
   left: number;
@@ -12,7 +14,7 @@ export interface SubjectMetrics {
   touchesRightEdge: boolean;
 }
 
-export function hasRealTransparency(img: HTMLImageElement): boolean {
+export function hasRealTransparency(img: HTMLImageElement, maxBackgroundAlpha = 244): boolean {
   const maxDim = 360;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -32,7 +34,7 @@ export function hasRealTransparency(img: HTMLImageElement): boolean {
 
   for (let i = 3; i < data.length; i += 4) {
     const a = data[i];
-    if (a < 245) transparentPixels++;
+    if (a <= maxBackgroundAlpha) transparentPixels++;
     if (a > 24) opaquePixels++;
   }
 
@@ -178,23 +180,19 @@ let selfieSegmenterPromise: Promise<ImageSegmenter> | null = null;
 let objectSegmenterPromise: Promise<ImageSegmenter> | null = null;
 
 async function getSegmenter(mode: 'A' | 'B'): Promise<ImageSegmenter> {
+  const { ImageSegmenter } = await import('@mediapipe/tasks-vision');
   if (mode === 'A') {
     if (!selfieSegmenterPromise) {
-      selfieSegmenterPromise = (async () => {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm',
-        );
-        return ImageSegmenter.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
-            delegate: 'CPU',
-          },
-          runningMode: 'IMAGE',
-          outputCategoryMask: false,
-          outputConfidenceMasks: true,
-        });
-      })().catch((err) => {
+      selfieSegmenterPromise = ImageSegmenter.createFromOptions({ wasmLoaderPath, wasmBinaryPath }, {
+        baseOptions: {
+          // MediaPipe selfie_segmenter/float16/1, served locally with the matching WASM runtime.
+          modelAssetPath: '/assets/selfie-segmenter-v1.tflite',
+          delegate: 'CPU',
+        },
+        runningMode: 'IMAGE',
+        outputCategoryMask: false,
+        outputConfidenceMasks: true,
+      }).catch((err) => {
         selfieSegmenterPromise = null;
         throw err;
       });
@@ -203,21 +201,16 @@ async function getSegmenter(mode: 'A' | 'B'): Promise<ImageSegmenter> {
   }
 
   if (!objectSegmenterPromise) {
-    objectSegmenterPromise = (async () => {
-      const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm',
-      );
-      return ImageSegmenter.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/latest/deeplab_v3.tflite',
-          delegate: 'CPU',
-        },
-        runningMode: 'IMAGE',
-        outputCategoryMask: true,
-        outputConfidenceMasks: false,
-      });
-    })().catch((err) => {
+    objectSegmenterPromise = ImageSegmenter.createFromOptions({ wasmLoaderPath, wasmBinaryPath }, {
+      baseOptions: {
+        modelAssetPath:
+          'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/latest/deeplab_v3.tflite',
+        delegate: 'CPU',
+      },
+      runningMode: 'IMAGE',
+      outputCategoryMask: true,
+      outputConfidenceMasks: false,
+    }).catch((err) => {
       objectSegmenterPromise = null;
       throw err;
     });
@@ -362,7 +355,7 @@ function fallbackForegroundExtraction(img: HTMLImageElement): string {
   return canvas.toDataURL('image/png');
 }
 
-export async function segmentInBrowser(
+async function extractForeground(
   sourceImg: HTMLImageElement,
   treatment: 'A' | 'B',
 ): Promise<string> {
@@ -379,47 +372,59 @@ export async function segmentInBrowser(
 
   ctx.drawImage(sourceImg, 0, 0, w, h);
 
+  const segmenter = await getSegmenter(treatment);
+  const result = segmenter.segment(workCanvas);
+  const noSubject = 'Subjek belum dapat dipisahkan. Coba potret yang lebih jelas atau unggah PNG transparan.';
   try {
-    const segmenter = await getSegmenter(treatment);
-    const result = segmenter.segment(workCanvas);
+    const mask = result.confidenceMasks?.[result.confidenceMasks.length > 1 ? 1 : 0] ?? result.categoryMask;
+    if (!mask) throw new Error(noSubject);
+    const confidence = result.confidenceMasks?.length ? mask.getAsFloat32Array() : null;
+    const categories = confidence ? null : mask.getAsUint8Array();
     const imageData = ctx.getImageData(0, 0, w, h);
-    const pixels = imageData.data;
-
-    let foregroundCount = 0;
-    if (result.confidenceMasks && result.confidenceMasks.length > 0) {
-      // Selfie segmenter: confidenceMasks[0] or [1] depending on model output
-      const maskIdx = result.confidenceMasks.length > 1 ? 1 : 0;
-      const mask = result.confidenceMasks[maskIdx].getAsFloat32Array();
-      for (let i = 0; i < w * h; i++) {
-        const conf = mask[i];
-        // Smooth S-curve alpha feathering around 0.45 threshold
-        const alphaNorm = conf <= 0.25 ? 0 : conf >= 0.72 ? 1 : (conf - 0.25) / (0.72 - 0.25);
-        const alpha = Math.round(alphaNorm * 255);
-        pixels[i * 4 + 3] = alpha;
-        if (alpha > 24) foregroundCount++;
+    let visible = 0;
+    let clear = 0;
+    for (let y = 0; y < h; y++) {
+      const maskRow = Math.floor(y * mask.height / h) * mask.width;
+      for (let x = 0; x < w; x++) {
+        const sample = maskRow + Math.floor(x * mask.width / w);
+        const coverage = confidence
+          ? Math.max(0, Math.min(1, (confidence[sample] - 0.25) / (0.72 - 0.25)))
+          : Number(categories![sample] > 0);
+        const pixel = (y * w + x) * 4 + 3;
+        const alpha = Math.round(imageData.data[pixel] * coverage);
+        imageData.data[pixel] = alpha;
+        if (alpha > 24) visible++;
+        if (alpha <= 24) clear++;
       }
-      result.close();
-    } else if (result.categoryMask) {
-      const catMask = result.categoryMask.getAsUint8Array();
-      for (let i = 0; i < w * h; i++) {
-        const isFg = catMask[i] > 0;
-        pixels[i * 4 + 3] = isFg ? 255 : 0;
-        if (isFg) foregroundCount++;
-      }
-      result.close();
-    } else {
-      result.close();
-      return fallbackForegroundExtraction(sourceImg);
     }
 
-    const fgRatio = foregroundCount / (w * h);
-    if (fgRatio < 0.015 || fgRatio > 0.985) {
-      return fallbackForegroundExtraction(sourceImg);
-    }
-
+    if (Math.min(visible, clear) < w * h * 0.015) throw new Error(noSubject);
     ctx.putImageData(imageData, 0, 0);
     return workCanvas.toDataURL('image/png');
+  } finally {
+    result.close();
+  }
+}
+
+export async function segmentInBrowser(
+  sourceImg: HTMLImageElement,
+  treatment: 'A' | 'B',
+): Promise<string> {
+  try {
+    return await extractForeground(sourceImg, treatment);
   } catch {
     return fallbackForegroundExtraction(sourceImg);
   }
+}
+
+/** Isolate the citizen for the raised portrait treatment. An unsuccessful mask must remain recoverable. */
+export async function segmentCitizenPortrait(source: HTMLImageElement): Promise<{
+  image: HTMLImageElement;
+  metrics: SubjectMetrics;
+}> {
+  if (hasRealTransparency(source, 24)) return { image: source, metrics: computeSubjectMetrics(source) };
+  const image = new Image();
+  image.src = await extractForeground(source, 'A');
+  await image.decode();
+  return { image, metrics: computeSubjectMetrics(image) };
 }

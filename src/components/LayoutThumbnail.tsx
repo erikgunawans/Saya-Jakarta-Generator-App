@@ -3,14 +3,20 @@ import {
   ABAD_HAND_PATH,
   AbadBgKey,
   AbadHandColorKey,
+  AbadLogoLang,
   AbadSizeSpec,
   CoBrandingLockupId,
   CoBrandingSystemId,
   ColourScheme,
   LayoutTemplate,
+  LOGO_ASSETS,
   PALETTE,
   QUOTE_MARKS,
   RESONANCE_HAND,
+  RESONANCE_RING_PATHS,
+  getAbadLogoSrc,
+  getAbadLogoVariantOnBackground,
+  getSayaJakartaLogoSrc,
   getAbadHeadlineHexOnBg,
   getContrastHex,
   getResonanceStyle,
@@ -18,13 +24,16 @@ import {
   resolveStrictAbadAccentHex,
   resolveStrictAbadBackgroundHex,
 } from '../templates';
+import { computeAbadLogoPlacement, type MeasuredLogo } from '../utils/renderer';
+import { AbadThumbnailHeader, ThumbnailLogo, useMeasuredLogo } from './AbadThumbnail';
 
 interface LayoutThumbnailProps {
   layout: LayoutTemplate;
+  logoLang?: AbadLogoLang;
   scheme: ColourScheme;
 }
 
-export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme }) => {
+export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme, logoLang = 'id' }) => {
   const colors = resolveSchemeColors(layout, scheme);
   const textHex = getContrastHex(colors.quotePanelBg);
   const resonanceStyle = getResonanceStyle(colors.quotePanelBg);
@@ -34,14 +43,18 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
     !layout.isSingleBackground &&
     abadCenterX >= layout.photoPanel.x &&
     abadCenterX <= layout.photoPanel.x + layout.photoPanel.w;
-  const abadHex = getContrastHex(abadInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg);
-
-  const crestCenterX = layout.crest.x + layout.crest.w / 2;
-  const crestInPhotoPanel =
-    !layout.isSingleBackground &&
-    crestCenterX >= layout.photoPanel.x &&
-    crestCenterX <= layout.photoPanel.x + layout.photoPanel.w;
-  const crestHex = getContrastHex(crestInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg);
+  const abadBg = abadInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg;
+  const abadLogo = useMeasuredLogo(getAbadLogoSrc(abadBg, logoLang));
+  const abad = abadLogo && computeAbadLogoPlacement(abadLogo, {
+    x: layout.width - layout.margin,
+    y: layout.margin,
+    targetWidth: layout.abad.w,
+    targetHeight: layout.abad.h,
+    alignX: 'right',
+    lang: logoLang,
+    canvasWidth: layout.width,
+    canvasHeight: layout.height,
+  });
 
   const resScale = layout.resonance.width / RESONANCE_HAND.viewBoxW;
   const resX = layout.resonance.cx - (RESONANCE_HAND.viewBoxW * resScale) / 2;
@@ -61,7 +74,7 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
   return (
     <svg
       viewBox={`0 0 ${layout.width} ${layout.height}`}
-      className="h-auto max-h-14 w-auto max-w-full rounded border border-neutral-200 shadow-2xs dark:border-neutral-700"
+      className="h-auto max-h-14 w-auto max-w-full rounded border border-current"
       aria-hidden="true"
     >
       <defs>
@@ -105,12 +118,12 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
       {/* Resonansi concentric hand preview */}
       <g
         clipPath={`url(#${clipId})`}
-        opacity={Math.min(0.5, resonanceStyle.opacity * 1.5)}
+        opacity={resonanceStyle.opacity}
         stroke={resonanceStyle.color}
         fill="none"
       >
         <g transform={`translate(${resX} ${resY}) scale(${resScale})`}>
-          {RESONANCE_HAND.paths.map((d, idx) => (
+          {RESONANCE_RING_PATHS.map((d, idx) => (
             <path key={idx} d={d} strokeWidth={10 / resScale} />
           ))}
         </g>
@@ -123,27 +136,15 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
         fill={PALETTE[colors.circleColor]}
       />
 
-      {/* Top-left crest-dki indicator */}
-      <rect
+      <image
+        href={LOGO_ASSETS.crest}
         x={layout.crest.x}
         y={layout.crest.y}
         width={layout.crest.w}
         height={layout.crest.h}
-        rx={14}
-        fill={crestHex}
-        fillOpacity={0.85}
+        preserveAspectRatio="xMinYMin meet"
       />
-
-      {/* Top-right 5 Abad logo indicator */}
-      <rect
-        x={layout.abad.x}
-        y={layout.abad.y}
-        width={layout.abad.w}
-        height={layout.abad.h * 0.85}
-        rx={12}
-        fill={abadHex}
-        fillOpacity={0.85}
-      />
+      {abadLogo && abad && <ThumbnailLogo logo={abadLogo} box={abad.logoBox} />}
 
       {/* Official Open & Close Quote Marks */}
       <g
@@ -167,7 +168,6 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
         height={44}
         rx={10}
         fill={textHex}
-        fillOpacity={0.9}
       />
       <rect
         x={layout.caption.x}
@@ -176,7 +176,6 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
         height={44}
         rx={10}
         fill={textHex}
-        fillOpacity={0.75}
       />
 
       {/* Dash + Saya••• Jakarta indicator */}
@@ -187,14 +186,13 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
         height={layout.dash.h * 2.2}
         fill={textHex}
       />
-      <rect
+      <image
+        href={getSayaJakartaLogoSrc(colors.quotePanelBg)}
         x={layout.sjLogo.x}
         y={layout.sjLogo.y}
-        width={layout.sjLogo.w * 0.9}
-        height={layout.sjLogo.h * 0.85}
-        rx={8}
-        fill={textHex}
-        fillOpacity={0.85}
+        width={layout.sjLogo.w}
+        height={layout.sjLogo.h}
+        preserveAspectRatio="xMinYMid meet"
       />
     </svg>
   );
@@ -206,7 +204,8 @@ interface DeliverableFormatThumbnailProps {
   handColor: AbadHandColorKey;
   coBrandingSystem: CoBrandingSystemId;
   coBrandingLockup: CoBrandingLockupId;
-  hasPartnerLogo?: boolean;
+  logoLang?: AbadLogoLang;
+  institutionLogo?: MeasuredLogo | null;
 }
 
 /**
@@ -219,27 +218,14 @@ export const DeliverableFormatThumbnail: React.FC<DeliverableFormatThumbnailProp
   handColor,
   coBrandingSystem,
   coBrandingLockup,
-  hasPartnerLogo = false,
+  logoLang = 'id',
+  institutionLogo,
 }) => {
   const bgHex = resolveStrictAbadBackgroundHex(background);
   const accentHex = resolveStrictAbadAccentHex(handColor);
   const fgHex = getAbadHeadlineHexOnBg(background);
 
   const { width: W, height: H, margin } = sizeSpec;
-  const primaryW =
-    coBrandingSystem === 'sistem-02'
-      ? sizeSpec.logoSpec.sistem02Width
-      : sizeSpec.logoSpec.sistem01Width;
-  const primaryH = Math.min(
-    sizeSpec.logoSpec.maxLogoHeight ?? primaryW * 0.58,
-    primaryW * 0.58,
-  );
-  const clearSpaceX = Math.max(12, primaryW * (19 / 180));
-  const crestW = primaryH * 0.78;
-  const crestH = primaryH * 0.88;
-  const partnerW = Math.min(sizeSpec.logoSpec.partnerWidth, primaryW * 0.85);
-  const partnerH = primaryH * 0.76;
-
   // Hand miniature centered inside handBox
   const hb = sizeSpec.handBox;
   const handScale = Math.min(hb.w / ABAD_HAND_PATH.viewBoxW, hb.h / ABAD_HAND_PATH.viewBoxH);
@@ -248,33 +234,10 @@ export const DeliverableFormatThumbnail: React.FC<DeliverableFormatThumbnailProp
 
   const barH = Math.max(24, Math.round(Math.min(W, H) * 0.042));
 
-  // Header lockup coordinates (Jaya Raya ALWAYS strictly to the LEFT of 5 Abad Jakarta)
-  let crestX = margin;
-  let abadX = margin;
-  let partnerX: number | null = null;
-
-  if (coBrandingSystem === 'sistem-02') {
-    if (coBrandingLockup === 'center') {
-      const groupW =
-        crestW + clearSpaceX + primaryW + (hasPartnerLogo ? clearSpaceX + partnerW : 0);
-      crestX = Math.max(margin, (W - groupW) / 2);
-      abadX = crestX + crestW + clearSpaceX;
-      if (hasPartnerLogo) {
-        partnerX = abadX + primaryW + clearSpaceX;
-      }
-    } else {
-      crestX = margin;
-      abadX = crestX + crestW + clearSpaceX;
-      if (hasPartnerLogo) {
-        partnerX = Math.max(abadX + primaryW + clearSpaceX, W - margin - partnerW);
-      }
-    }
-  }
-
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className="h-9 w-auto max-w-14 shrink-0 rounded-xs border border-neutral-300/80 shadow-2xs dark:border-neutral-700"
+      className="h-9 w-auto max-w-14 shrink-0 rounded-xs border border-current"
       aria-hidden="true"
     >
       <rect x={0} y={0} width={W} height={H} fill={bgHex} />
@@ -292,43 +255,19 @@ export const DeliverableFormatThumbnail: React.FC<DeliverableFormatThumbnailProp
           width={sizeSpec.photoSlotBox.w}
           height={sizeSpec.photoSlotBox.h}
           fill={bgHex}
-          fillOpacity={0.35}
           stroke={accentHex}
           strokeWidth={Math.max(16, W * 0.02)}
         />
       )}
 
-      {/* Header Logo Lockup: Sistem 01 vs Sistem 02 */}
-      {coBrandingSystem === 'sistem-02' && (
-        <rect
-          x={crestX}
-          y={margin + (primaryH - crestH) / 2}
-          width={crestW}
-          height={crestH}
-          rx={Math.max(8, crestW * 0.2)}
-          fill="#F8CC00"
-        />
-      )}
-      <rect
-        x={abadX}
-        y={margin}
-        width={primaryW}
-        height={primaryH}
-        rx={Math.max(8, primaryH * 0.16)}
-        fill={fgHex}
-        fillOpacity={0.9}
+      <AbadThumbnailHeader
+        sizeSpec={sizeSpec}
+        logoLang={logoLang}
+        variant={getAbadLogoVariantOnBackground(background)}
+        coBrandingSystem={coBrandingSystem}
+        coBrandingLockup={coBrandingLockup}
+        institutionLogo={institutionLogo}
       />
-      {coBrandingSystem === 'sistem-02' && partnerX !== null && (
-        <rect
-          x={partnerX}
-          y={margin + (primaryH - partnerH) / 2}
-          width={partnerW}
-          height={partnerH}
-          rx={Math.max(8, partnerH * 0.18)}
-          fill="#139BFA"
-          fillOpacity={0.9}
-        />
-      )}
 
       {/* Headline skeleton */}
       <rect
@@ -338,7 +277,6 @@ export const DeliverableFormatThumbnail: React.FC<DeliverableFormatThumbnailProp
         height={barH}
         rx={barH * 0.22}
         fill={fgHex}
-        fillOpacity={0.85}
       />
     </svg>
   );

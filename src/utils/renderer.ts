@@ -34,6 +34,7 @@ import {
   PhotoFilterId,
   QUOTE_MARKS,
   RESONANCE_HAND,
+  RESONANCE_RING_PATHS,
   RectBox,
   TreatmentId,
   calculateOuterMargin,
@@ -42,7 +43,6 @@ import {
   getAbadHeadlineHexOnBg,
   getAbadLogoSrc,
   getAbadLogoVariantOnBackground,
-  getAbadLogoVariantOnShape,
   getAbadResonanceHex,
   getContrastHex,
   getResonanceStyle,
@@ -260,8 +260,7 @@ export interface AbadLogoPlacement {
 /**
  * Pedoman Identitas Visual Sections 2.4–2.10 & Chapters 4–5:
  * Computes and enforces:
- * 1. Format-specific primary logo width when defined by Chapter 4/5 deliverable presets, or
- *    minimum digital logo width: 221px (Indonesian) / 260px (English).
+ * 1. Format-specific target width, with a minimum of 221px (Indonesian) / 260px (English).
  * 2. 1X safe zone around all 4 sides of the logo, where X = rendered height of "J" in "Jakarta",
  *    combined with the deliverable outer margin.
  */
@@ -278,7 +277,6 @@ export function computeAbadLogoPlacement(
     canvasWidth: number;
     canvasHeight: number;
     outerMarginOverride?: number;
-    enforceDigitalMinWidth?: boolean;
   },
 ): AbadLogoPlacement {
   const {
@@ -292,29 +290,13 @@ export function computeAbadLogoPlacement(
     canvasWidth,
     canvasHeight,
     outerMarginOverride,
-    enforceDigitalMinWidth = true,
   } = options;
 
-  const minWidthPx = enforceDigitalMinWidth
-    ? ABAD_LOGO_MIN_WIDTH[lang]
-    : Math.round(targetWidth ?? ABAD_LOGO_MIN_WIDTH[lang]);
-  let scale: number;
-  if (targetWidth !== undefined && targetHeight !== undefined) {
-    scale = Math.min(targetWidth / logo.cropW, targetHeight / logo.cropH);
-  } else if (targetWidth !== undefined) {
-    scale = targetWidth / logo.cropW;
-  } else if (targetHeight !== undefined) {
-    scale = targetHeight / logo.cropH;
-  } else {
-    scale = ABAD_LOGO_MIN_WIDTH[lang] / logo.cropW;
-  }
-
-  // Enforce general digital minimum (221px ID / 260px EN) when not overridden by Chapter 4/5 grid ratio
-  if (enforceDigitalMinWidth && logo.cropW * scale < ABAD_LOGO_MIN_WIDTH[lang]) {
-    scale = ABAD_LOGO_MIN_WIDTH[lang] / logo.cropW;
-  }
-
-  const drawW = logo.cropW * scale;
+  const minWidthPx = ABAD_LOGO_MIN_WIDTH[lang];
+  const heightBoundWidth = targetHeight === undefined ? Infinity : targetHeight * logo.cropW / logo.cropH;
+  const preferredWidth = Math.min(targetWidth ?? Infinity, heightBoundWidth);
+  const drawW = Number.isFinite(preferredWidth) ? Math.max(minWidthPx, preferredWidth) : minWidthPx;
+  const scale = drawW / logo.cropW;
   const drawH = logo.cropH * scale;
 
   // X = rendered pixel height of "J" in "Jakarta" from SVG viewBox geometry
@@ -350,227 +332,92 @@ export function computeAbadLogoPlacement(
   };
 }
 
-function drawAbadLogoWithGuardrails(
-  ctx: CanvasRenderingContext2D,
-  logo: MeasuredLogo,
-  options: Parameters<typeof computeAbadLogoPlacement>[1],
+export function computeAbadHeaderPlacement(
+  abadLogo: MeasuredLogo,
+  crestLogo: MeasuredLogo | null,
+  partnerLogo: MeasuredLogo | null,
+  sizeSpec: AbadSizeSpec,
+  logoLang: AbadLogoLang,
+  coBrandingSystem: CoBrandingSystemId,
+  coBrandingLockup: CoBrandingLockupId,
 ): AbadLogoPlacement {
-  const placement = computeAbadLogoPlacement(logo, options);
-  drawFittedLogo(ctx, logo, placement.logoBox, 'left', 'top');
-  return placement;
+  const withCrest = coBrandingSystem === 'sistem-02';
+  const placement = computeAbadLogoPlacement(abadLogo, {
+    x: sizeSpec.logo.x,
+    y: sizeSpec.logo.y,
+    targetWidth: withCrest ? sizeSpec.logoSpec.sistem02Width : sizeSpec.logoSpec.sistem01Width,
+    targetHeight: sizeSpec.logoSpec.maxLogoHeight,
+    lang: logoLang,
+    canvasWidth: sizeSpec.width,
+    canvasHeight: sizeSpec.height,
+    outerMarginOverride: sizeSpec.margin,
+  });
+  if (!withCrest) return placement;
+  if (!crestLogo) throw new Error('Lambang Jakarta diperlukan untuk Sistem 02.');
+
+  const { logoBox, clearSpaceX } = placement;
+  const inset = Math.max(sizeSpec.margin, clearSpaceX);
+  const maxH = logoBox.h * 0.88;
+  const maxW = sizeSpec.logoSpec.partnerWidth;
+  const crestScale = Math.min(maxH / crestLogo.cropH, maxW / crestLogo.cropW);
+  const partnerScale = partnerLogo ? Math.min(maxH / partnerLogo.cropH, maxW / partnerLogo.cropW) : 0;
+  const crestW = crestScale * crestLogo.cropW;
+  const partnerW = partnerScale * (partnerLogo?.cropW ?? 0);
+  const requiredGaps = clearSpaceX * (partnerLogo ? 2 : 1);
+  // Keep the campaign mark and its clear space fixed when fitting the secondary marks.
+  const availableW = sizeSpec.width - 2 * inset - logoBox.w - requiredGaps;
+  const fit = Math.min(1, availableW / (crestW + partnerW));
+  const groupW = logoBox.w + requiredGaps + (crestW + partnerW) * fit;
+  const centered = coBrandingLockup === 'center';
+  const groupX = centered ? (sizeSpec.width - groupW) / 2 : inset;
+  const rowCenter = logoBox.y + logoBox.h / 2;
+  const crestH = crestLogo.cropH * crestScale * fit;
+  const crestBox = { x: groupX, y: rowCenter - crestH / 2, w: crestW * fit, h: crestH };
+  logoBox.x = groupX + crestBox.w + clearSpaceX;
+  const partnerH = (partnerLogo?.cropH ?? 0) * partnerScale * fit;
+  const partnerBox = partnerLogo ? {
+    x: centered ? logoBox.x + logoBox.w + clearSpaceX : sizeSpec.width - inset - partnerW * fit,
+    y: rowCenter - partnerH / 2,
+    w: partnerW * fit,
+    h: partnerH,
+  } : undefined;
+  const groupRight = centered && partnerBox ? partnerBox.x + partnerBox.w : logoBox.x + logoBox.w;
+  return {
+    ...placement,
+    crestBox,
+    partnerBox,
+    safeZoneBox: {
+      x: groupX - clearSpaceX,
+      y: logoBox.y - clearSpaceX,
+      w: groupRight - groupX + 2 * clearSpaceX,
+      h: logoBox.h + 2 * clearSpaceX,
+    },
+    coBrandingSystem,
+    coBrandingLockup,
+  };
 }
 
-/**
- * Chapters 4 & 5 Institutional Co-Branding Header Engine ("Sistem 01 vs. Sistem 02"):
- * - Sistem 01 (Standalone): Renders only the 5 Abad Jakarta logo at the format's Sistem 01 width.
- * - Sistem 02 (Dengan Logo Instansi):
- *   * STRICT ORDER RULE: "Jaya Raya" (crest-dki.svg) MUST ALWAYS sit to the LEFT of the
- *     5 Abad Jakarta logo, separated horizontally by at least 1X (X = height of "J" in "Jakarta").
- *     Jaya Raya is NEVER placed on the right.
- *   * Left-Aligned Lockup ("left"): [Jaya Raya] + (>=1X) + [5 Abad Jakarta] anchored on the left
- *     margin; optional institutional/partner logo anchored on the opposite RIGHT margin.
- *   * Center-Aligned Lockup ("center"): [Jaya Raya] + (>=1X) + [5 Abad Jakarta] + (optional >=1X + [Partner Logo])
- *     aligned horizontally side-by-side and vertically centered together.
- */
-async function drawAbadCoBrandedHeader(
-  ctx: CanvasRenderingContext2D,
-  options: {
-    abadLogo: MeasuredLogo;
-    partnerLogo: MeasuredLogo | null;
-    sizeSpec: AbadSizeSpec;
-    logoLang: AbadLogoLang;
-    coBrandingSystem: CoBrandingSystemId;
-    coBrandingLockup: CoBrandingLockupId;
-  },
-): Promise<AbadLogoPlacement> {
-  const {
-    abadLogo,
-    partnerLogo,
-    sizeSpec,
-    logoLang,
-    coBrandingSystem,
-    coBrandingLockup,
-  } = options;
+// A left-aligned partner can sit on the opposite edge, outside the campaign lockup.
+export function logoClearAreas(placement: AbadLogoPlacement): RectBox[] {
+  const { safeZoneBox, clearSpaceX, partnerBox } = placement;
+  if (!partnerBox || placement.coBrandingLockup === 'center') return [safeZoneBox];
+  return [safeZoneBox, {
+    x: partnerBox.x - clearSpaceX,
+    y: partnerBox.y - clearSpaceX,
+    w: partnerBox.w + 2 * clearSpaceX,
+    h: partnerBox.h + 2 * clearSpaceX,
+  }];
+}
 
-  const outerMargin = sizeSpec.margin;
+function clipOutsideBox(ctx: CanvasRenderingContext2D, width: number, height: number, box: RectBox) {
+  const path = new Path2D();
+  path.rect(0, 0, width, height);
+  path.rect(box.x, box.y, box.w, box.h);
+  ctx.clip(path, 'evenodd');
+}
 
-  if (coBrandingSystem === 'sistem-01') {
-    return drawAbadLogoWithGuardrails(ctx, abadLogo, {
-      x: Math.max(outerMargin, sizeSpec.logo.x),
-      y: Math.max(outerMargin, sizeSpec.logo.y),
-      targetWidth: sizeSpec.logoSpec.sistem01Width,
-      targetHeight: sizeSpec.logoSpec.maxLogoHeight,
-      alignX: 'left',
-      alignY: 'top',
-      lang: logoLang,
-      canvasWidth: sizeSpec.width,
-      canvasHeight: sizeSpec.height,
-      outerMarginOverride: outerMargin,
-      enforceDigitalMinWidth: false,
-    });
-  }
-
-  // Sistem 02: Co-branding with Jaya Raya strictly on the LEFT + optional Partner/BUMD logo
-  const crestLogo = await loadMeasuredLogo(LOGO_ASSETS.crest);
-  const targetAbadW = sizeSpec.logoSpec.sistem02Width;
-  let abadScale =
-    sizeSpec.logoSpec.maxLogoHeight !== undefined
-      ? Math.min(
-          targetAbadW / abadLogo.cropW,
-          sizeSpec.logoSpec.maxLogoHeight / abadLogo.cropH,
-        )
-      : targetAbadW / abadLogo.cropW;
-
-  let abadW = abadLogo.cropW * abadScale;
-  let abadH = abadLogo.cropH * abadScale;
-  let clearSpaceX = ABAD_LOGO_J_HEIGHT_VIEWBOX[logoLang] * abadScale;
-
-  // Size "Jaya Raya" optically to 88% of 5 Abad height (capped by partnerWidth)
-  const targetCrestH = abadH * 0.88;
-  let crestScale = Math.min(
-    targetCrestH / crestLogo.cropH,
-    sizeSpec.logoSpec.partnerWidth / crestLogo.cropW,
-  );
-  let crestW = crestLogo.cropW * crestScale;
-  let crestH = crestLogo.cropH * crestScale;
-
-  let partnerW = 0;
-  let partnerH = 0;
-  if (partnerLogo) {
-    const partnerMaxW = sizeSpec.logoSpec.partnerWidth;
-    const partnerMaxH = abadH * 0.88;
-    const partnerScale = Math.min(
-      partnerMaxW / partnerLogo.cropW,
-      partnerMaxH / partnerLogo.cropH,
-    );
-    partnerW = partnerLogo.cropW * partnerScale;
-    partnerH = partnerLogo.cropH * partnerScale;
-  }
-
-  // Guarantee entire lockup + 1X gaps fits cleanly inside [minEdgeInset .. width - minEdgeInset]
-  const baseInset = Math.max(outerMargin, clearSpaceX);
-  const usableW = Math.max(120, sizeSpec.width - baseInset * 2);
-  const minRequiredSpan =
-    crestW + clearSpaceX + abadW + (partnerLogo ? clearSpaceX + partnerW : 0);
-
-  if (minRequiredSpan > usableW) {
-    const fitFactor = usableW / minRequiredSpan;
-    abadScale *= fitFactor;
-    crestScale *= fitFactor;
-    abadW *= fitFactor;
-    abadH *= fitFactor;
-    clearSpaceX *= fitFactor;
-    crestW *= fitFactor;
-    crestH *= fitFactor;
-    partnerW *= fitFactor;
-    partnerH *= fitFactor;
-  }
-
-  const minEdgeInset = Math.max(outerMargin, clearSpaceX);
-  const topY = Math.max(minEdgeInset, sizeSpec.logo.y);
-  const rowH = Math.max(crestH, abadH, partnerH);
-
-  let crestBox: RectBox;
-  let abadBox: RectBox;
-  let partnerBox: RectBox | undefined;
-
-  if (coBrandingLockup === 'center') {
-    // Center-Aligned Lockup ("Penempatan Logo di Tengah"):
-    // [Jaya Raya] + (>=1X) + [5 Abad Jakarta] + (optional >=1X + [Partner Logo]) centered together
-    const groupW =
-      crestW + clearSpaceX + abadW + (partnerLogo ? clearSpaceX + partnerW : 0);
-    const startX = Math.max(minEdgeInset, (sizeSpec.width - groupW) / 2);
-
-    crestBox = {
-      x: startX,
-      y: topY + (rowH - crestH) / 2,
-      w: crestW,
-      h: crestH,
-    };
-    abadBox = {
-      x: crestBox.x + crestBox.w + clearSpaceX,
-      y: topY + (rowH - abadH) / 2,
-      w: abadW,
-      h: abadH,
-    };
-    if (partnerLogo) {
-      partnerBox = {
-        x: abadBox.x + abadBox.w + clearSpaceX,
-        y: topY + (rowH - partnerH) / 2,
-        w: partnerW,
-        h: partnerH,
-      };
-    }
-  } else {
-    // Left-Aligned Lockup ("Penempatan Logo di Kiri"):
-    // [Jaya Raya] + (>=1X) + [5 Abad Jakarta] anchored left; optional [Partner Logo] anchored right
-    crestBox = {
-      x: minEdgeInset,
-      y: topY + (rowH - crestH) / 2,
-      w: crestW,
-      h: crestH,
-    };
-    abadBox = {
-      x: crestBox.x + crestBox.w + clearSpaceX,
-      y: topY + (rowH - abadH) / 2,
-      w: abadW,
-      h: abadH,
-    };
-    if (partnerLogo) {
-      const rightAnchoredX = Math.max(
-        abadBox.x + abadBox.w + clearSpaceX,
-        sizeSpec.width - minEdgeInset - partnerW,
-      );
-      partnerBox = {
-        x: rightAnchoredX,
-        y: topY + (rowH - partnerH) / 2,
-        w: partnerW,
-        h: partnerH,
-      };
-    }
-  }
-
-  const crestDrawn = drawFittedLogo(ctx, crestLogo, crestBox, 'left', 'center');
-  const abadDrawn = drawFittedLogo(ctx, abadLogo, abadBox, 'left', 'center');
-  let partnerDrawn: RectBox | undefined;
-  if (partnerLogo && partnerBox) {
-    partnerDrawn = drawFittedLogo(ctx, partnerLogo, partnerBox, 'left', 'center');
-  }
-
-  const groupLeft = crestDrawn.x;
-  const groupRight =
-    coBrandingLockup === 'center' && partnerDrawn
-      ? partnerDrawn.x + partnerDrawn.w
-      : abadDrawn.x + abadDrawn.w;
-  const groupTop = Math.min(
-    crestDrawn.y,
-    abadDrawn.y,
-    partnerDrawn ? partnerDrawn.y : abadDrawn.y,
-  );
-  const groupBottom = Math.max(
-    crestDrawn.y + crestDrawn.h,
-    abadDrawn.y + abadDrawn.h,
-    partnerDrawn ? partnerDrawn.y + partnerDrawn.h : abadDrawn.y + abadDrawn.h,
-  );
-
-  const safeZoneBox: RectBox = {
-    x: groupLeft - clearSpaceX,
-    y: groupTop - clearSpaceX,
-    w: groupRight - groupLeft + clearSpaceX * 2,
-    h: groupBottom - groupTop + clearSpaceX * 2,
-  };
-
-  return {
-    logoBox: abadDrawn,
-    crestBox: crestDrawn,
-    partnerBox: partnerDrawn,
-    clearSpaceX,
-    safeZoneBox,
-    minWidthPx: Math.round(targetAbadW),
-    lang: logoLang,
-    coBrandingSystem,
-    coBrandingLockup,
-  };
+function clipOutsideLogo(ctx: CanvasRenderingContext2D, width: number, height: number, placement: AbadLogoPlacement) {
+  for (const box of logoClearAreas(placement)) clipOutsideBox(ctx, width, height, box);
 }
 
 function drawQuoteMark(
@@ -818,7 +665,7 @@ export function buildResonanceOutlines(
   if (cached) return cached;
 
   // Strictly locked to 5 concentric rings (no fewer than 5, no more than 5)
-  const count = 5;
+  const count = ABAD_RESONANCE.count;
   const maxOffset = count * stepOffsetPx;
   const pad = Math.ceil(maxOffset + 18);
   const originX = Math.floor(handBox.x - pad);
@@ -875,44 +722,27 @@ function drawResonanceLines(
   layout: LayoutTemplate,
   quotePanelBg: Parameters<typeof getResonanceStyle>[0],
 ) {
-  const style = getResonanceStyle(quotePanelBg);
   const { quotePanel, resonance } = layout;
-  const s = resonance.width / RESONANCE_HAND.viewBoxW;
-  const originX = resonance.cx - (RESONANCE_HAND.viewBoxW * s) / 2;
-  const originY = resonance.cy - (RESONANCE_HAND.viewBoxH * s) / 2;
-
-  // Map the inner hand box inside RESONANCE_HAND (460, 487, 873, 1058) and reuse buildResonanceOutlines
-  const handBox: RectBox = {
-    x: originX + 460 * s,
-    y: originY + 487 * s,
-    w: 873 * s,
-    h: 1058 * s,
-  };
-  const stepOffset = 86 * s;
-  const innerHandPath = createScaledHandPath(handBox);
-  const outlines = buildResonanceOutlines(handBox, stepOffset);
+  const scale = resonance.width / RESONANCE_HAND.viewBoxW;
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(quotePanel.x, quotePanel.y, quotePanel.w, quotePanel.h);
   ctx.clip();
-
+  ctx.translate(resonance.cx - resonance.width / 2, resonance.cy - RESONANCE_HAND.viewBoxH * scale / 2);
+  ctx.scale(scale, scale);
+  const style = getResonanceStyle(quotePanelBg);
   ctx.strokeStyle = style.color;
   ctx.globalAlpha = style.opacity;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 2.6;
-
-  ctx.stroke(innerHandPath);
-  for (const outline of outlines) {
-    ctx.stroke(outline);
-  }
-
+  ctx.lineWidth = 2.6 / scale;
+  for (const ring of RESONANCE_RING_PATHS) ctx.stroke(new Path2D(ring));
   ctx.restore();
 }
 
 interface CaptionLine {
-  tokens: { text: string; weight: 500 | 800; width: number }[];
+  tokens: (ParsedCaption['tokens'][number] & { width: number })[];
 }
 
 function layoutCaptionLines(
@@ -1025,8 +855,6 @@ export async function ensureFontsLoaded(): Promise<void> {
   await document.fonts.ready;
   // Explicitly load Bold (700) for Headlines, Medium (500) for Sub-headlines, Regular (400) for Body Copy
   await Promise.all([
-    document.fonts.load(`500 48px "Plus Jakarta Sans"`),
-    document.fonts.load(`800 48px "Plus Jakarta Sans"`),
     document.fonts.load(`${ABAD_BODY_WEIGHT} 18px "Familjen Grotesk"`),
     document.fonts.load(`${ABAD_SUBHEADLINE_WEIGHT} 26px "Familjen Grotesk"`),
     document.fonts.load(`${ABAD_HEADLINE_WEIGHT} 68px "Familjen Grotesk"`),
@@ -1107,10 +935,26 @@ export async function renderCampaignCanvas(
     ctx.fillRect(layout.quotePanel.x, layout.quotePanel.y, layout.quotePanel.w, layout.quotePanel.h);
   }
 
-  // 2. Resonance lines over quote panel
+  const outerMargin = calculateOuterMargin(layout.width, layout.height);
+  const abadPlacement = computeAbadLogoPlacement(abadLogo, {
+    x: layout.width - outerMargin,
+    y: outerMargin,
+    targetWidth: layout.abad.w,
+    targetHeight: layout.abad.h,
+    alignX: 'right',
+    alignY: 'top',
+    lang: logoLang,
+    canvasWidth: layout.width,
+    canvasHeight: layout.height,
+  });
+  abadPlacement.logoAssetSrc = abadSrc;
+
+  // Resonance is a background layer visible through the transparent anniversary mark.
   drawResonanceLines(ctx, layout, colors.quotePanelBg);
 
   // 3. Circle
+  ctx.save();
+  clipOutsideLogo(ctx, layout.width, layout.height, abadPlacement);
   ctx.fillStyle = PALETTE[colors.circleColor];
   ctx.beginPath();
   ctx.arc(layout.circle.cx, layout.circle.cy, layout.circle.r, 0, Math.PI * 2);
@@ -1208,19 +1052,8 @@ export async function renderCampaignCanvas(
   }
 
   // 5. Top-right 5 Abad Logo (enforcing 221px min width & 1X safe zone) + Top-left Crest + Optional Institution Logo
-  const outerMargin = calculateOuterMargin(layout.width, layout.height);
-  const abadPlacement = drawAbadLogoWithGuardrails(ctx, abadLogo, {
-    x: layout.width - outerMargin,
-    y: outerMargin,
-    targetWidth: layout.abad.w,
-    targetHeight: layout.abad.h,
-    alignX: 'right',
-    alignY: 'top',
-    lang: logoLang,
-    canvasWidth: layout.width,
-    canvasHeight: layout.height,
-  });
-  abadPlacement.logoAssetSrc = abadSrc;
+  ctx.restore();
+  drawFittedLogo(ctx, abadLogo, abadPlacement.logoBox, 'left', 'top');
 
   const crestBox: RectBox = {
     x: Math.max(outerMargin, layout.crest.x),
@@ -1253,6 +1086,8 @@ export async function renderCampaignCanvas(
       'top',
     );
   }
+
+  clipOutsideLogo(ctx, layout.width, layout.height, abadPlacement);
 
   // 6. Quote marks, caption, dash, Saya-Jakarta logo
   const quoteMarkHex = PALETTE[colors.quoteMarksColor];
@@ -1520,11 +1355,6 @@ export async function renderAbadCanvas(
   await ensureFontsLoaded();
 
   const outerMargin = sizeSpec.margin;
-  const specPrimaryLogoW =
-    coBrandingSystem === 'sistem-02'
-      ? sizeSpec.logoSpec.sistem02Width
-      : sizeSpec.logoSpec.sistem01Width;
-
   // Auto-enforce all Chapter 3 ("Elemen Grafis") mandatory visual guardrails
   const guardrails = resolveAbadGraphicGuardrails({
     templateId,
@@ -1542,32 +1372,18 @@ export async function renderAbadCanvas(
   canvas.height = Math.round(sizeSpec.height * exportScale);
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const fallbackBox: RectBox = {
-      x: outerMargin,
-      y: outerMargin,
-      w: specPrimaryLogoW,
-      h: sizeSpec.logo.height,
-    };
-    return {
-      headlineFits: true,
-      headlineLines: [],
-      headlineFontSize: sizeSpec.headline.maxSize,
-      subheadlineFits: true,
-      subheadlineLines: [],
-      bodyFits: true,
-      bodyLines: [],
-      logoPlacement: {
-        logoBox: fallbackBox,
-        clearSpaceX: 24,
-        safeZoneBox: fallbackBox,
-        minWidthPx: specPrimaryLogoW,
-        lang: logoLang,
-        coBrandingSystem,
-        coBrandingLockup,
-      },
-    };
-  }
+  if (!ctx) throw new Error('Kanvas tidak tersedia.');
+
+  let logoVariant = getAbadLogoVariantOnBackground(background);
+  const [crestLogo, backgroundLogo] = await Promise.all([
+    coBrandingSystem === 'sistem-02' ? loadMeasuredLogo(LOGO_ASSETS.crest) : null,
+    loadMeasuredLogo(getAbadFamilyLogoSrc(logoVariant, logoLang)),
+  ]);
+  let abadLogo = backgroundLogo;
+  const placeLogo = (logo: MeasuredLogo) => computeAbadHeaderPlacement(
+    logo, crestLogo, institutionLogo, sizeSpec, logoLang, coBrandingSystem, coBrandingLockup,
+  );
+  let logoPlacement = placeLogo(abadLogo);
 
   ctx.save();
   ctx.scale(exportScale, exportScale);
@@ -1581,9 +1397,11 @@ export async function renderAbadCanvas(
 
   // Graphic accent strictly restricted to the 5 official palette colors at 100% opacity (no tiling, no alpha reduction)
   const handHex = resolveStrictAbadAccentHex(handColor);
-  let logoPlacement: AbadLogoPlacement;
 
   if (templateId === 'H1' || templateId === 'H2') {
+    ctx.save();
+    clipOutsideLogo(ctx, sizeSpec.width, sizeSpec.height, logoPlacement);
+
     // 2. Exact 5-Ring Resonance Graphic ("Grafis Resonansi", Sections 3.4–3.9 & 3.16):
     // Automatically disabled & hidden on photographic backgrounds (H3), photo-mask mode (H2),
     // or whenever any cropped hand preset (Presets 2, 3, or 4) is active.
@@ -1608,9 +1426,7 @@ export async function renderAbadCanvas(
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.lineWidth = ABAD_RESONANCE.strokePx * refScale;
-        for (let idx = 0; idx < ABAD_RESONANCE.count; idx++) {
-          ctx.stroke(outlines[idx]);
-        }
+        for (const outline of outlines) ctx.stroke(outline);
         ctx.restore();
       }
     }
@@ -1764,32 +1580,7 @@ export async function renderAbadCanvas(
       }
     }
 
-    // 5. Header Logo Lockup (Sistem 01 Standalone vs Sistem 02 Co-Branding with 1X safe zone)
-    const sampleCenterX =
-      coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center'
-        ? sizeSpec.width * 0.5
-        : Math.max(outerMargin, sizeSpec.logo.x) + specPrimaryLogoW * 0.5;
-    const sampleCenterY = Math.max(outerMargin, sizeSpec.logo.y) + sizeSpec.logo.height * 0.5;
-    const logoCenterInHand = ctx.isPointInPath(
-      handPath,
-      sampleCenterX * exportScale,
-      sampleCenterY * exportScale,
-    );
-    const logoVariant = logoCenterInHand
-      ? getAbadLogoVariantOnShape(handColor)
-      : getAbadLogoVariantOnBackground(background);
-    const logoAssetSrc = getAbadFamilyLogoSrc(logoVariant, logoLang);
-    const abadLogo = await loadMeasuredLogo(logoAssetSrc);
-    logoPlacement = await drawAbadCoBrandedHeader(ctx, {
-      abadLogo,
-      partnerLogo: institutionLogo,
-      sizeSpec,
-      logoLang,
-      coBrandingSystem,
-      coBrandingLockup,
-    });
-    logoPlacement.logoVariant = logoVariant;
-    logoPlacement.logoAssetSrc = logoAssetSrc;
+    ctx.restore();
   } else {
     // H3: Full-bleed photographic background + solid 100%-opacity Graphic Hand preset on top
     // CRITICAL GUARDRAIL: Resonance rings are strictly disabled & never rendered on H3.
@@ -1812,62 +1603,30 @@ export async function renderAbadCanvas(
       ctx.restore();
     }
 
-    // Draw simplified 5-finger solid hand silhouette at 100% opacity (strictly restricted to legal presets)
+    if (originalPhoto) {
+      const { x, y, w, h } = logoPlacement.logoBox;
+      if (recommendedLogoVariant === 'color' || recommendedLogoVariant === 'white') {
+        logoVariant = recommendedLogoVariant;
+      } else {
+        logoVariant = sampleRegionIsLight(ctx, x, y, w, h, exportScale) ? 'color' : 'white';
+      }
+      abadLogo = await loadMeasuredLogo(getAbadFamilyLogoSrc(logoVariant, logoLang));
+      logoPlacement = placeLogo(abadLogo);
+    }
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
-    ctx.clip();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    clipOutsideLogo(ctx, sizeSpec.width, sizeSpec.height, logoPlacement);
     ctx.fillStyle = handHex;
     ctx.fill(handPath);
     ctx.restore();
-
-    const logoProbeX =
-      coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center'
-        ? (sizeSpec.width - specPrimaryLogoW) / 2
-        : Math.max(outerMargin, sizeSpec.logo.x);
-    const logoProbeY = Math.max(outerMargin, sizeSpec.logo.y);
-    const logoOverHand = ctx.isPointInPath(
-      handPath,
-      (logoProbeX + specPrimaryLogoW * 0.5) * exportScale,
-      (logoProbeY + sizeSpec.logo.height * 0.5) * exportScale,
-    );
-
-    let h3LogoVariant: AbadLogoVariant;
-    if (logoOverHand) {
-      h3LogoVariant = getAbadLogoVariantOnShape(handColor);
-    } else if (originalPhoto) {
-      if (recommendedLogoVariant === 'color' || recommendedLogoVariant === 'white') {
-        h3LogoVariant = recommendedLogoVariant;
-      } else {
-        const isLightPhoto = sampleRegionIsLight(
-          ctx,
-          logoProbeX,
-          logoProbeY,
-          specPrimaryLogoW,
-          sizeSpec.logo.height,
-          exportScale,
-        );
-        h3LogoVariant = isLightPhoto ? 'color' : 'white';
-      }
-    } else {
-      h3LogoVariant = getAbadLogoVariantOnBackground(background);
-    }
-
-    const h3LogoSrc = getAbadFamilyLogoSrc(h3LogoVariant, logoLang);
-    const abadLogo = await loadMeasuredLogo(h3LogoSrc);
-    logoPlacement = await drawAbadCoBrandedHeader(ctx, {
-      abadLogo,
-      partnerLogo: institutionLogo,
-      sizeSpec,
-      logoLang,
-      coBrandingSystem,
-      coBrandingLockup,
-    });
-    logoPlacement.logoVariant = h3LogoVariant;
-    logoPlacement.logoAssetSrc = h3LogoSrc;
   }
+
+  if (crestLogo && logoPlacement.crestBox) drawFittedLogo(ctx, crestLogo, logoPlacement.crestBox);
+  drawFittedLogo(ctx, abadLogo, logoPlacement.logoBox);
+  if (institutionLogo && logoPlacement.partnerBox) {
+    drawFittedLogo(ctx, institutionLogo, logoPlacement.partnerBox);
+  }
+  logoPlacement.logoVariant = logoVariant;
+  logoPlacement.logoAssetSrc = getAbadFamilyLogoSrc(logoVariant, logoLang);
 
   // 6. Typography Enforcement (Sections 2.11–2.15):
   // - Familjen Grotesk Bold (700) for Headlines, Medium (500) for Sub-headlines, Regular (400) for Body Copy
@@ -1981,4 +1740,101 @@ export async function renderAbadCanvas(
     bodyLines,
     logoPlacement,
   };
+}
+
+export interface CitizenRenderParams {
+  style: 'A' | 'B';
+  sizeSpec: { width: number; height: number };
+  background: AbadBgKey;
+  handColor: AbadHandColorKey;
+  photo: HTMLImageElement | null;
+  cutoutPhoto?: HTMLImageElement | null;
+  cutoutMetrics?: SubjectMetrics | null;
+  photoOffsetX?: number;
+  photoOffsetY?: number;
+  photoScale?: number;
+  photoFilter?: PhotoFilterId;
+  photoFilterIntensity?: number;
+  exportScale?: number;
+}
+
+export function getCitizenHandBox(width: number, height: number): RectBox {
+  const aspect = ABAD_HAND_PATH.viewBoxW / ABAD_HAND_PATH.viewBoxH;
+  const h = Math.min(height * 0.63, width * 0.81 / aspect);
+  const w = h * aspect;
+  return { x: (width - w) / 2, y: height * 0.565 - h / 2, w, h };
+}
+
+/** Personal portrait artwork. All positions use the native export's coordinate space. */
+export async function renderCitizenCanvas(
+  canvas: HTMLCanvasElement,
+  params: CitizenRenderParams,
+): Promise<void> {
+  const {
+    style, sizeSpec: { width, height }, background, handColor, photo,
+    cutoutPhoto, cutoutMetrics, photoOffsetX = 0, photoOffsetY = 0,
+    photoScale = 1, photoFilter = 'normal', photoFilterIntensity = 100, exportScale = 1,
+  } = params;
+  const logo = await loadMeasuredLogo(getSayaJakartaLogoSrc(background));
+  const margin = calculateOuterMargin(width, height);
+  const logoWidth = Math.min(width, height) * 0.18;
+  const logoBox = { x: margin, y: margin, w: logoWidth, h: logoWidth * logo.cropH / logo.cropW };
+
+  canvas.width = Math.round(width * exportScale);
+  canvas.height = Math.round(height * exportScale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Kanvas tidak tersedia.');
+  ctx.save();
+  ctx.scale(exportScale, exportScale);
+  ctx.fillStyle = resolveStrictAbadBackgroundHex(background);
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = 'high';
+
+  const box = getCitizenHandBox(width, height);
+  const hand = createScaledHandPath(box);
+  ctx.save();
+  const padding = margin / 2;
+  clipOutsideBox(ctx, width, height, {
+    x: logoBox.x - padding, y: logoBox.y - padding,
+    w: logoBox.w + 2 * padding, h: logoBox.h + 2 * padding,
+  });
+  ctx.fillStyle = resolveStrictAbadAccentHex(handColor);
+  ctx.fill(hand);
+
+  if (style === 'A' && photo) {
+    const source = getFilteredPhotoSource(photo, photoFilter, photoFilterIntensity);
+    const cover = Math.max(box.w / photo.naturalWidth, box.h / photo.naturalHeight);
+    const scale = cover * Math.max(1, photoScale);
+    const w = photo.naturalWidth * scale;
+    const h = photo.naturalHeight * scale;
+    const x = Math.max(box.x + box.w - w, Math.min(box.x, box.x + (box.w - w) / 2 + photoOffsetX));
+    const y = Math.max(box.y + box.h - h, Math.min(box.y, box.y + (box.h - h) / 2 + photoOffsetY));
+    ctx.clip(hand);
+    ctx.drawImage(source, x, y, w, h);
+  } else if (style === 'B' && cutoutPhoto) {
+    const source = getFilteredPhotoSource(cutoutPhoto, photoFilter, photoFilterIntensity);
+    const metrics = cutoutMetrics ?? computeSubjectMetrics(cutoutPhoto);
+    const scale = box.h * 1.30 / metrics.height * photoScale;
+    const w = cutoutPhoto.naturalWidth * scale;
+    const h = cutoutPhoto.naturalHeight * scale;
+    const x = box.x + box.w * 0.60 - (metrics.left + metrics.right) * scale / 2 + photoOffsetX;
+    const y = box.y + box.h * 1.09 - metrics.bottom * scale + photoOffsetY;
+    // Above the palm, keep the head and raised arms outside the silhouette. Only the lower
+    // portrait follows the contour of the palm, including its rounded bottom edge.
+    const waist = Math.round((box.y + box.h * 0.62) * exportScale) / exportScale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, waist);
+    ctx.clip();
+    ctx.drawImage(source, x, y, w, h);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.rect(0, waist, width, height - waist);
+    ctx.clip();
+    ctx.clip(hand);
+    ctx.drawImage(source, x, y, w, h);
+  }
+  ctx.restore();
+  drawFittedLogo(ctx, logo, logoBox);
+  ctx.restore();
 }
