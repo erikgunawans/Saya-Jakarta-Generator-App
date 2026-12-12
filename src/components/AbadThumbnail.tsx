@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   ABAD_HAND_PATH,
   AbadBgKey,
@@ -7,12 +7,19 @@ import {
   AbadHandPlacementId,
   AbadHandPresetId,
   AbadHandScaleId,
+  AbadLogoLang,
+  AbadLogoVariant,
   AbadSizeSpec,
   AbadTemplateId,
   CoBrandingLockupId,
   CoBrandingSystemId,
   PALETTE,
-  RESONANCE_HAND,
+  LOGO_ASSETS,
+  PRESET_PHOTOS,
+  RESONANCE_RING_PATHS,
+  RectBox,
+  getAbadFamilyLogoSrc,
+  getAbadLogoVariantOnBackground,
   computeAbadHandTransform,
   getAbadHeadlineHexOnBg,
   getAbadResonanceHex,
@@ -20,6 +27,7 @@ import {
   resolveStrictAbadAccentHex,
   resolveStrictAbadBackgroundHex,
 } from '../templates';
+import { computeAbadHeaderPlacement, loadMeasuredLogo, logoClearAreas, MeasuredLogo } from '../utils/renderer';
 
 interface AbadThumbnailProps {
   templateId: AbadTemplateId;
@@ -34,10 +42,74 @@ interface AbadThumbnailProps {
   flipHorizontal?: boolean;
   coBrandingSystem?: CoBrandingSystemId;
   coBrandingLockup?: CoBrandingLockupId;
-  hasPartnerLogo?: boolean;
+  logoLang?: AbadLogoLang;
+  institutionLogo?: MeasuredLogo | null;
 }
 
-const EXACT_5_RESONANCE_RINGS = RESONANCE_HAND.paths.slice(1, 6);
+export function useMeasuredLogo(src?: string) {
+  const [loaded, setLoaded] = useState<{ src: string; logo: MeasuredLogo } | null>(null);
+  useEffect(() => {
+    let current = true;
+    if (src) {
+      loadMeasuredLogo(src).then((logo) => {
+        if (current) setLoaded({ src, logo });
+      }, () => {
+        if (current) setLoaded(null);
+      });
+    }
+    return () => {
+      current = false;
+    };
+  }, [src]);
+  return loaded && loaded.src === src ? loaded.logo : null;
+}
+
+export function ThumbnailLogo({ logo, box }: { logo: MeasuredLogo; box: RectBox }) {
+  const scale = box.w / logo.cropW;
+  return (
+    <image
+      href={logo.img.src}
+      x={box.x - logo.cropX * scale}
+      y={box.y - logo.cropY * scale}
+      width={logo.fullW * scale}
+      height={logo.fullH * scale}
+    />
+  );
+}
+
+interface ThumbnailHeaderProps {
+  sizeSpec: AbadSizeSpec;
+  logoLang?: AbadLogoLang;
+  variant?: AbadLogoVariant;
+  coBrandingSystem?: CoBrandingSystemId;
+  coBrandingLockup?: CoBrandingLockupId;
+  institutionLogo?: MeasuredLogo | null;
+  backdropId?: string;
+}
+
+export function AbadThumbnailHeader({
+  sizeSpec, logoLang = 'id', variant = 'color', coBrandingSystem = 'sistem-01',
+  coBrandingLockup = 'left', institutionLogo = null, backdropId,
+}: ThumbnailHeaderProps) {
+  const logo = useMeasuredLogo(getAbadFamilyLogoSrc(variant, logoLang));
+  const withCrest = coBrandingSystem === 'sistem-02';
+  const crest = useMeasuredLogo(withCrest ? LOGO_ASSETS.crest : undefined);
+  if (!logo || (withCrest && !crest)) return null;
+  const placement = computeAbadHeaderPlacement(
+    logo, crest, institutionLogo, sizeSpec, logoLang, coBrandingSystem, coBrandingLockup,
+  );
+  return <>
+    {logoClearAreas(placement).map(({ x, y, w, h }) => backdropId ? (
+      <svg key={x} x={x} y={y} width={w} height={h} viewBox={`${x} ${y} ${w} ${h}`}>
+        <use href={`#${backdropId}`} />
+      </svg>
+    ) : <rect key={x} x={x} y={y} width={w} height={h} fill={variant === 'white' ? PALETTE.ink : PALETTE.white} />)}
+    {crest && placement.crestBox && <ThumbnailLogo logo={crest} box={placement.crestBox} />}
+    <ThumbnailLogo logo={logo} box={placement.logoBox} />
+    {institutionLogo && placement.partnerBox && <ThumbnailLogo logo={institutionLogo} box={placement.partnerBox} />}
+  </>;
+}
+
 const RESONANCE_INNER_CX = 460 + 873 / 2;
 const RESONANCE_INNER_CY = 487 + 1058 / 2;
 
@@ -54,10 +126,12 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
   flipHorizontal = false,
   coBrandingSystem = 'sistem-01',
   coBrandingLockup = 'left',
-  hasPartnerLogo = false,
+  logoLang = 'id',
+  institutionLogo = null,
 }) => {
   const uid = useId().replace(/:/g, '');
   const canvasClipId = `abad-canvas-${uid}`;
+  const backdropId = `abad-bg-${uid}`;
   const handClipId = `abad-hand-${uid}`;
 
   const bgHex = resolveStrictAbadBackgroundHex(background);
@@ -88,53 +162,15 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
   const thumbRingStrokeInResSpace = Math.max(8, 12 / Math.max(0.15, resScaleMag));
 
   const textHex = templateId === 'H3' ? PALETTE.white : getAbadHeadlineHexOnBg(background);
-  const logoHex =
-    templateId === 'H3' ? PALETTE.white : background === 'white' ? PALETTE.ink : PALETTE.white;
-
   const box = handTransform.unrotatedBox;
-  const { width: W, margin } = sizeSpec;
-  const primaryW =
-    coBrandingSystem === 'sistem-02'
-      ? sizeSpec.logoSpec.sistem02Width
-      : sizeSpec.logoSpec.sistem01Width;
-  const primaryH = Math.min(
-    sizeSpec.logoSpec.maxLogoHeight ?? primaryW * 0.58,
-    primaryW * 0.58,
-  );
-  const clearSpaceX = Math.max(12, primaryW * (19 / 180));
-  const crestW = primaryH * 0.78;
-  const crestH = primaryH * 0.88;
-  const partnerW = Math.min(sizeSpec.logoSpec.partnerWidth, primaryW * 0.85);
-  const partnerH = primaryH * 0.76;
-
-  let crestX = margin;
-  let abadX = margin;
-  let partnerX: number | null = null;
-
-  if (coBrandingSystem === 'sistem-02') {
-    if (coBrandingLockup === 'center') {
-      const groupW =
-        crestW + clearSpaceX + primaryW + (hasPartnerLogo ? clearSpaceX + partnerW : 0);
-      crestX = Math.max(margin, (W - groupW) / 2);
-      abadX = crestX + crestW + clearSpaceX;
-      if (hasPartnerLogo) {
-        partnerX = abadX + primaryW + clearSpaceX;
-      }
-    } else {
-      crestX = margin;
-      abadX = crestX + crestW + clearSpaceX;
-      if (hasPartnerLogo) {
-        partnerX = Math.max(abadX + primaryW + clearSpaceX, W - margin - partnerW);
-      }
-    }
-  }
+  const photoSrc = PRESET_PHOTOS[3].src;
 
   const barH = Math.max(36, Math.round(sizeSpec.headline.maxSize * 0.68));
 
   return (
     <svg
       viewBox={`0 0 ${sizeSpec.width} ${sizeSpec.height}`}
-      className="h-auto max-h-14 w-auto max-w-full rounded border border-neutral-200 shadow-2xs dark:border-neutral-700"
+      className="h-auto max-h-14 w-auto max-w-full rounded border border-[#0C121D] dark:border-white"
       aria-hidden="true"
     >
       <defs>
@@ -144,28 +180,18 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
         <clipPath id={handClipId}>
           <path d={ABAD_HAND_PATH.d} transform={svgHandTransform} />
         </clipPath>
+        <g id={backdropId}>
+          <rect width={sizeSpec.width} height={sizeSpec.height} fill={bgHex} />
+          {templateId === 'H3' && <image href={photoSrc} width={sizeSpec.width} height={sizeSpec.height}
+            preserveAspectRatio="xMidYMid slice" />}
+        </g>
       </defs>
 
       <g clipPath={`url(#${canvasClipId})`}>
-        {/* Canvas base */}
-        <rect
-          x={0}
-          y={0}
-          width={sizeSpec.width}
-          height={sizeSpec.height}
-          fill={templateId === 'H3' ? '#475569' : bgHex}
-        />
+        <use href={`#${backdropId}`} />
 
         {templateId === 'H3' ? (
-          <>
-            <circle
-              cx={sizeSpec.width * 0.52}
-              cy={sizeSpec.height * 0.44}
-              r={Math.min(sizeSpec.width, sizeSpec.height) * 0.34}
-              fill="#64748b"
-            />
-            <path d={ABAD_HAND_PATH.d} transform={svgHandTransform} fill={handHex} fillOpacity={1} />
-          </>
+          <path d={ABAD_HAND_PATH.d} transform={svgHandTransform} fill={handHex} />
         ) : (
           <>
             {guardrails.effectiveResonance && !handTransform.isCropped && (
@@ -177,7 +203,7 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
                 strokeLinejoin="round"
                 strokeLinecap="round"
               >
-                {EXACT_5_RESONANCE_RINGS.map((d, idx) => (
+                {RESONANCE_RING_PATHS.map((d, idx) => (
                   <path key={idx} d={d} strokeWidth={thumbRingStrokeInResSpace} />
                 ))}
               </g>
@@ -186,7 +212,7 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
             <path
               d={ABAD_HAND_PATH.d}
               transform={svgHandTransform}
-              fill={templateId === 'H2' ? '#64748b' : handHex}
+              fill={handHex}
               fillOpacity={1}
             />
 
@@ -196,15 +222,14 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
                 y={sizeSpec.photoSlotBox.y}
                 width={sizeSpec.photoSlotBox.w}
                 height={sizeSpec.photoSlotBox.h}
-                fill={background === 'white' ? '#334155' : '#cbd5e1'}
-                fillOpacity={0.65}
+                fill={getAbadHeadlineHexOnBg(background)}
                 stroke={handHex}
                 strokeWidth={Math.max(16, sizeSpec.width * 0.018)}
               />
             ) : (
               <>
                 {templateId === 'H1' && !handTransform.isCropped && (
-                  <g fill={background === 'white' ? '#334155' : '#cbd5e1'}>
+                  <g fill={getAbadHeadlineHexOnBg(background)}>
                     <circle
                       cx={box.x + box.w * 0.5}
                       cy={box.y + box.h * 0.24}
@@ -222,7 +247,7 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
                 )}
 
                 {templateId === 'H1' && handTransform.isCropped && (
-                  <g fill={background === 'white' ? '#334155' : '#cbd5e1'}>
+                  <g fill={getAbadHeadlineHexOnBg(background)}>
                     <circle
                       cx={sizeSpec.width * 0.5}
                       cy={sizeSpec.height * 0.36}
@@ -242,48 +267,11 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
 
             {templateId === 'H2' && !handTransform.isCropped && (
               <g clipPath={`url(#${handClipId})`}>
-                <circle
-                  cx={box.x + box.w * 0.5}
-                  cy={box.y + box.h * 0.48}
-                  r={box.w * 0.28}
-                  fill="#e2e8f0"
-                />
+                <image href={photoSrc} x={box.x} y={box.y} width={box.w} height={box.h}
+                  preserveAspectRatio="xMidYMid slice" />
               </g>
             )}
           </>
-        )}
-
-        {/* Header Logo Lockup: Sistem 01 Standalone vs Sistem 02 (Jaya Raya strictly on LEFT) */}
-        {coBrandingSystem === 'sistem-02' && (
-          <rect
-            x={crestX}
-            y={margin + (primaryH - crestH) / 2}
-            width={crestW}
-            height={crestH}
-            rx={Math.max(10, crestW * 0.2)}
-            fill="#F8CC00"
-            fillOpacity={0.95}
-          />
-        )}
-        <rect
-          x={abadX}
-          y={margin}
-          width={primaryW}
-          height={primaryH}
-          rx={Math.max(10, primaryH * 0.16)}
-          fill={logoHex}
-          fillOpacity={0.92}
-        />
-        {coBrandingSystem === 'sistem-02' && partnerX !== null && (
-          <rect
-            x={partnerX}
-            y={margin + (primaryH - partnerH) / 2}
-            width={partnerW}
-            height={partnerH}
-            rx={Math.max(10, partnerH * 0.18)}
-            fill="#139BFA"
-            fillOpacity={0.92}
-          />
         )}
 
         {/* Bottom-left headline bars */}
@@ -294,7 +282,6 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
           height={barH}
           rx={barH * 0.2}
           fill={textHex}
-          fillOpacity={0.92}
         />
         <rect
           x={sizeSpec.headline.x}
@@ -303,8 +290,11 @@ export const AbadThumbnail: React.FC<AbadThumbnailProps> = ({
           height={barH}
           rx={barH * 0.2}
           fill={textHex}
-          fillOpacity={0.8}
         />
+        <AbadThumbnailHeader sizeSpec={sizeSpec} logoLang={logoLang}
+          variant={templateId === 'H3' ? 'white' : getAbadLogoVariantOnBackground(background)}
+          coBrandingSystem={coBrandingSystem} coBrandingLockup={coBrandingLockup}
+          institutionLogo={institutionLogo} backdropId={backdropId} />
       </g>
     </svg>
   );

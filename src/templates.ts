@@ -106,7 +106,7 @@ export function computeLayoutGrid(
 export type TextContrastKey = 'white' | 'ink';
 
 export function getContrastTextKey(bg: PaletteKey): TextContrastKey {
-  if (bg === 'yellow' || bg === 'green') {
+  if (bg === 'white' || bg === 'yellow' || bg === 'green') {
     return 'ink';
   }
   return 'white';
@@ -179,7 +179,7 @@ const S1_MARGIN = calculateOuterMargin(1080, 1920);
 export const LAYOUTS: LayoutTemplate[] = [
   {
     id: 'L1',
-    name: 'Lanskap Foto Kiri',
+    name: 'Lanskap foto kiri',
     description: '1920 × 1080 · 16:9',
     width: 1920,
     height: 1080,
@@ -200,7 +200,7 @@ export const LAYOUTS: LayoutTemplate[] = [
   },
   {
     id: 'L2',
-    name: 'Lanskap Foto Kanan',
+    name: 'Lanskap foto kanan',
     description: '1920 × 1080 · 16:9',
     width: 1920,
     height: 1080,
@@ -221,7 +221,7 @@ export const LAYOUTS: LayoutTemplate[] = [
   },
   {
     id: 'P1',
-    name: 'Potret Feed',
+    name: 'Potret feed',
     description: '1080 × 1350 · 4:5',
     width: 1080,
     height: 1350,
@@ -242,7 +242,7 @@ export const LAYOUTS: LayoutTemplate[] = [
   },
   {
     id: 'S1',
-    name: 'Story Vertikal',
+    name: 'Story vertikal',
     description: '1080 × 1920 · 9:16',
     width: 1080,
     height: 1920,
@@ -277,7 +277,7 @@ export interface ColourScheme {
 export const COLOUR_SCHEMES: ColourScheme[] = [
   {
     id: 'C1',
-    name: 'Hijau · Kuning · Ungu',
+    name: 'Hijau · kuning · ungu',
     photoPanel: 'green',
     circle: 'yellow',
     quotePanel: 'purple',
@@ -285,7 +285,7 @@ export const COLOUR_SCHEMES: ColourScheme[] = [
   },
   {
     id: 'C2',
-    name: 'Merah · Hijau · Biru',
+    name: 'Merah · hijau · biru',
     photoPanel: 'red',
     circle: 'green',
     quotePanel: 'blue',
@@ -293,7 +293,7 @@ export const COLOUR_SCHEMES: ColourScheme[] = [
   },
   {
     id: 'C3',
-    name: 'Biru · Ungu · Kuning',
+    name: 'Biru · ungu · kuning',
     photoPanel: 'blue',
     circle: 'purple',
     quotePanel: 'yellow',
@@ -301,7 +301,7 @@ export const COLOUR_SCHEMES: ColourScheme[] = [
   },
   {
     id: 'C4',
-    name: 'Kuning · Biru · Merah',
+    name: 'Kuning · biru · merah',
     photoPanel: 'yellow',
     circle: 'blue',
     quotePanel: 'red',
@@ -309,7 +309,7 @@ export const COLOUR_SCHEMES: ColourScheme[] = [
   },
   {
     id: 'C5',
-    name: 'Biru · Kuning · Hijau',
+    name: 'Biru · kuning · hijau',
     photoPanel: 'blue',
     circle: 'yellow',
     quotePanel: 'yellow',
@@ -346,13 +346,13 @@ export const TREATMENTS: TreatmentOption[] = [
   {
     id: 'A',
     label: 'Potong orang',
-    description: 'Latar dihapus otomatis; kepala subjek muncul tiga dimensi (pop-out) di atas lingkaran.',
+    description: 'Latar dihapus otomatis agar kepala subjek tampak menonjol di atas lingkaran.',
     requiresCutout: true,
   },
   {
     id: 'B',
     label: 'Potong benda',
-    description: 'Latar dihapus otomatis; objek ikonik ditempatkan utuh di atas lingkaran.',
+    description: 'Latar dihapus otomatis agar objek tampil utuh di atas lingkaran.',
     requiresCutout: true,
   },
   {
@@ -387,6 +387,9 @@ export const RESONANCE_HAND = {
   ],
 };
 
+// The first contour is the solid hand. The five surrounding contours form the resonance graphic.
+export const RESONANCE_RING_PATHS = RESONANCE_HAND.paths.slice(1);
+
 export const LOGO_ASSETS = {
   crest: '/assets/crest-dki.svg',
   sayaJakartaWhite: '/assets/logo-saya-jakarta-white.svg',
@@ -416,13 +419,13 @@ export function getSayaJakartaLogoSrc(bgKey: PaletteKey): string {
 }
 
 export const WORD_LIMIT = 10;
-export const FONT_FAMILY = '"Plus Jakarta Sans", sans-serif';
+export const FONT_FAMILY = '"Familjen Grotesk", sans-serif';
 
 // ============================================================================
 // SECOND TEMPLATE FAMILY: "5 Abad Jakarta"
 // ============================================================================
 
-export type TemplateFamilyId = 'saya-jakarta' | '5-abad';
+export type TemplateFamilyId = 'saya-jakarta' | '5-abad' | 'ekspresi-pribadi';
 
 export const TEMPLATE_FAMILIES: { id: TemplateFamilyId; label: string; subtitle: string }[] = [
   {
@@ -435,9 +438,14 @@ export const TEMPLATE_FAMILIES: { id: TemplateFamilyId; label: string; subtitle:
     label: '5 Abad Jakarta',
     subtitle: 'Identitas utama grafis tangan & resonansi',
   },
+  {
+    id: 'ekspresi-pribadi',
+    label: 'Ekspresi pribadi / Saya Jakarta',
+    subtitle: 'Potret dan harapan warga',
+  },
 ];
 
-export const ABAD_FONT_FAMILY = '"Familjen Grotesk", sans-serif';
+export const ABAD_FONT_FAMILY = FONT_FAMILY;
 export const ABAD_HEADLINE_WEIGHT = 700 as const;
 export const ABAD_SUBHEADLINE_WEIGHT = 500 as const;
 export const ABAD_BODY_WEIGHT = 400 as const;
@@ -469,13 +477,13 @@ export const CO_BRANDING_SYSTEMS: {
 }[] = [
   {
     id: 'sistem-01',
-    label: 'Sistem 01 · Standalone',
+    label: 'Sistem 01 · mandiri',
     shortLabel: 'Sistem 01',
     description: 'Hanya menampilkan logo utama 5 Abad Jakarta.',
   },
   {
     id: 'sistem-02',
-    label: 'Sistem 02 · Dengan Logo Instansi',
+    label: 'Sistem 02 · dengan logo instansi',
     shortLabel: 'Sistem 02',
     description: 'Lambang Jaya Raya di kiri logo 5 Abad Jakarta (jarak ≥ 1X) + opsi logo mitra/BUMD.',
   },
@@ -488,13 +496,13 @@ export const CO_BRANDING_LOCKUPS: {
 }[] = [
   {
     id: 'left',
-    label: 'Penempatan Logo di Kiri',
-    description: '[Jaya Raya] + [5 Abad Jakarta] di margin kiri; logo mitra di margin kanan.',
+    label: 'Penempatan logo di kiri',
+    description: 'Jaya Raya dan 5 Abad Jakarta di margin kiri, dengan logo mitra di margin kanan.',
   },
   {
     id: 'center',
-    label: 'Penempatan Logo di Tengah',
-    description: '[Jaya Raya] + [5 Abad Jakarta] + [Logo Mitra] sejajar rata tengah.',
+    label: 'Penempatan logo di tengah',
+    description: 'Jaya Raya, 5 Abad Jakarta dan logo mitra berjajar di tengah.',
   },
 ];
 
@@ -505,9 +513,9 @@ export const ABAD_DELIVERABLE_GROUPS: {
   label: string;
   subtitle: string;
 }[] = [
-  { id: 'social', label: 'Media Sosial', subtitle: 'Feed 4:5 & Story 9:16' },
-  { id: 'ooh-print', label: 'OOH & Cetak', subtitle: 'Spanduk 2:1–5:1, A4/A3, Vertikal' },
-  { id: 'merchandise', label: 'Acara & Merch', subtitle: 'ID Card, Tote Bag, Mug, E-Money' },
+  { id: 'social', label: 'Media sosial', subtitle: 'Feed 4:5 dan story 9:16' },
+  { id: 'ooh-print', label: 'Luar ruang dan cetak', subtitle: 'Spanduk horizontal, vertikal dan poster A4/A3' },
+  { id: 'merchandise', label: 'Acara dan merchandise', subtitle: 'Kartu identitas, tas, mug dan uang elektronik' },
 ];
 
 export type AbadSizeId =
@@ -556,7 +564,7 @@ export interface AbadHandPresetOption {
 export const ABAD_HAND_PRESETS: AbadHandPresetOption[] = [
   {
     id: 'full',
-    label: 'Siluet Utuh',
+    label: 'Siluet utuh',
     shortLabel: 'Utuh · 0°',
     rotationLabel: '0°',
     displayRotationDeg: 0,
@@ -566,8 +574,8 @@ export const ABAD_HAND_PRESETS: AbadHandPresetOption[] = [
   },
   {
     id: 'topRight',
-    label: 'Pojok Kanan Atas',
-    shortLabel: 'Kanan Atas · 0°',
+    label: 'Pojok kanan atas',
+    shortLabel: 'Kanan atas · 0°',
     rotationLabel: '0°',
     displayRotationDeg: 0,
     canvasRotationDeg: 0,
@@ -631,7 +639,7 @@ export const ABAD_HAND_COLORS: { id: AbadHandColorKey; label: string; hex: strin
  * Restrict solid canvas background colors strictly to White (#FFFFFF) and Dark (#0C121D).
  */
 export function resolveStrictAbadBackgroundHex(bg: AbadBgKey | string): '#FFFFFF' | '#0C121D' {
-  if (bg === 'ink' || bg === '#0C121D') {
+  if (bg === 'ink' || bg.toUpperCase() === '#0C121D') {
     return '#0C121D';
   }
   return '#FFFFFF';
@@ -688,7 +696,7 @@ export const ABAD_VISUAL_CHARACTERS: AbadVisualCharacterOption[] = [
     id: 'Kontemporer',
     labelId: 'Kontemporer',
     labelEn: 'Contemporary',
-    descriptionId: 'Modern, progresif, dan berorientasi masa depan Kota Global.',
+    descriptionId: 'Modern, progresif, dan berorientasi masa depan kota global.',
     descriptionEn: 'Modern, progressive, forward-looking global city tone.',
   },
 ];
@@ -712,8 +720,8 @@ export interface AbadCenturyEraOption {
 export const ABAD_CENTURY_ERAS: AbadCenturyEraOption[] = [
   {
     id: '',
-    labelId: 'Lintas 5 Abad (Umum)',
-    labelEn: 'All 5 Centuries (General)',
+    labelId: 'Lintas 5 abad (umum)',
+    labelEn: 'All 5 centuries (general)',
     themeId: 'Perayaan utuh perjalanan 500 tahun Jakarta',
     themeEn: 'Holistic 500-year celebration of Jakarta',
   },
@@ -749,7 +757,7 @@ export const ABAD_CENTURY_ERAS: AbadCenturyEraOption[] = [
     id: 'Abad 5 (The Acceleration)',
     labelId: 'Abad 5 (The Acceleration)',
     labelEn: 'Century 5 — The Acceleration',
-    themeId: 'Ekonomi & konektivitas menuju Kota Global',
+    themeId: 'Ekonomi & konektivitas menuju kota global',
     themeEn: 'Global economy, connectivity, and cultural leadership',
   },
 ];
@@ -850,6 +858,8 @@ export interface AbadSizeSpec {
   stackSubheadlineBelowHeadline?: boolean;
 }
 
+const digitalLogoMinimum = `Minimum ${ABAD_LOGO_MIN_WIDTH.id} px (Indonesia) atau ${ABAD_LOGO_MIN_WIDTH.en} px (Inggris)`;
+
 const ABAD_FEED_MARGIN = calculateOuterMargin(1080, 1350); // 54px
 const ABAD_STORY_MARGIN = calculateOuterMargin(1080, 1920); // 54px
 const OOH_H1000_MARGIN = calculateOuterMargin(2000, 1000); // 50px
@@ -868,7 +878,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['IG_FEED', 'ABAD_FEED', 'FEED_4X5', '1080X1350'],
     deliverableGroup: 'social',
     formatCategory: 'portrait',
-    name: 'Instagram Feed',
+    name: 'Feed Instagram',
     description: '1080 × 1350 px · 4:5',
     aspectClass: 'aspect-[4/5]',
     width: 1080,
@@ -881,7 +891,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
       sistem01Width: 162, // 1.5/10 of 1080px
       sistem02Width: 108, // 1/10 of 1080px
       partnerWidth: 108, // 1/10 of 1080px
-      specLabel: 'S01: 1.5/10 (162px) · S02: 1/10 (108px)',
+      specLabel: digitalLogoMinimum,
     },
     handBox: { x: 262, y: 302, w: 556, h: 675 },
     headline: { x: ABAD_FEED_MARGIN, y: 1040, w: 477, maxSize: 64, minSize: 44 },
@@ -894,7 +904,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['IG_STORY', 'ABAD_STORY', 'REELS', 'IG_REELS', '1080X1920'],
     deliverableGroup: 'social',
     formatCategory: 'vertical',
-    name: 'Instagram Story / Reels',
+    name: 'Story atau Reels Instagram',
     description: '1080 × 1920 px · 9:16',
     aspectClass: 'aspect-[9/16]',
     width: 1080,
@@ -907,7 +917,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
       sistem01Width: 108, // 1/10 of 1080px
       sistem02Width: 108, // 1/10 of 1080px
       partnerWidth: 108, // 1/10 of 1080px
-      specLabel: '1/10 lebar (108px)',
+      specLabel: digitalLogoMinimum,
     },
     handBox: { x: 145, y: 460, w: 791, h: 960 },
     headline: { x: ABAD_STORY_MARGIN, y: 1580, w: 477, maxSize: 68, minSize: 48 },
@@ -924,7 +934,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['BANNER_2X1', 'OOH_2X1', '2:1', '2000X1000', 'HORIZONTAL'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'horizontal',
-    name: 'Spanduk Horizontal 2:1',
+    name: 'Spanduk horizontal 2:1',
     description: '2000 × 1000 px · 2:1',
     aspectClass: 'aspect-[2/1]',
     width: 2000,
@@ -950,7 +960,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['BANNER_3X1', 'OOH_3X1', '3:1', '3000X1000'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'horizontal',
-    name: 'Spanduk Horizontal 3:1',
+    name: 'Spanduk horizontal 3:1',
     description: '3000 × 1000 px · 3:1',
     aspectClass: 'aspect-[3/1]',
     width: 3000,
@@ -976,7 +986,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['BANNER_5X1', 'OOH_5X1', '5:1', '5000X1000'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'horizontal',
-    name: 'Spanduk Horizontal 5:1',
+    name: 'Spanduk horizontal 5:1',
     description: '5000 × 1000 px · 5:1',
     aspectClass: 'aspect-[5/1]',
     width: 5000,
@@ -1007,7 +1017,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['POSTER_A4', 'A4', '2480X3508'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'portrait',
-    name: 'Poster Cetak A4',
+    name: 'Poster cetak A4',
     description: '2480 × 3508 px · 210×297 mm',
     physicalSpec: '210 × 297 mm (300 DPI)',
     aspectClass: 'aspect-[210/297]',
@@ -1034,7 +1044,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['POSTER_A3', 'A3', '2970X4400'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'portrait',
-    name: 'Poster Cetak A3',
+    name: 'Poster cetak A3',
     description: '2970 × 4400 px · 297×440 mm',
     physicalSpec: '297 × 440 mm',
     aspectClass: 'aspect-[297/440]',
@@ -1065,7 +1075,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['VBANNER_1X2', 'OOH_1X2', '1:2', '1000X2000'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'vertical',
-    name: 'Spanduk Vertikal 1:2',
+    name: 'Spanduk vertikal 1:2',
     description: '1000 × 2000 px · 1:2',
     aspectClass: 'aspect-[1/2]',
     width: 1000,
@@ -1078,7 +1088,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
       sistem01Width: Math.round(1000 / 12), // 83px (1/12)
       sistem02Width: Math.round(1000 / 12),
       partnerWidth: Math.round(1000 / 12), // 83px (1/12)
-      specLabel: 'Utama 1/12 (83px) · Mitra 1/12 (83px)',
+      specLabel: `${digitalLogoMinimum}, mitra 83 px`,
     },
     handBox: { x: 129, y: 500, w: 742, h: 900 },
     headline: { x: VBANNER_W1000_MARGIN, y: 1590, w: 438, maxSize: 62, minSize: 42 },
@@ -1091,7 +1101,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['VBANNER_1X3', 'OOH_1X3', '1:3', '1000X3000'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'vertical',
-    name: 'Spanduk Vertikal 1:3',
+    name: 'Spanduk vertikal 1:3',
     description: '1000 × 3000 px · 1:3',
     aspectClass: 'aspect-[1/3]',
     width: 1000,
@@ -1104,7 +1114,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
       sistem01Width: Math.round(1000 / 12), // 83px (1/12)
       sistem02Width: Math.round(1000 / 12),
       partnerWidth: Math.round(1000 / 12), // 83px (1/12)
-      specLabel: 'Utama 1/12 (83px) · Mitra 1/12 (83px)',
+      specLabel: `${digitalLogoMinimum}, mitra 83 px`,
     },
     handBox: { x: 88, y: 860, w: 824, h: 1000 },
     headline: { x: VBANNER_W1000_MARGIN, y: 2460, w: 900, maxSize: 72, minSize: 46 },
@@ -1118,7 +1128,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['VBANNER_1X5', 'OOH_1X5', '1:5', '1000X5000'],
     deliverableGroup: 'ooh-print',
     formatCategory: 'vertical',
-    name: 'Spanduk Vertikal 1:5',
+    name: 'Spanduk vertikal 1:5',
     description: '1000 × 5000 px · 1:5',
     aspectClass: 'aspect-[1/5]',
     width: 1000,
@@ -1131,7 +1141,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
       sistem01Width: Math.round(1000 / 12), // 83px (1/12)
       sistem02Width: Math.round(1000 / 12),
       partnerWidth: Math.round(1000 / 12), // 83px (1/12)
-      specLabel: 'Utama 1/12 (83px) · Mitra 1/12 (83px)',
+      specLabel: `${digitalLogoMinimum}, mitra 83 px`,
     },
     handBox: { x: 88, y: 1700, w: 824, h: 1000 },
     preferredHandScale: '2/6',
@@ -1153,7 +1163,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['ID_CARD', 'EVENT_ID', 'IDCARD', 'LANYARD_ID'],
     deliverableGroup: 'merchandise',
     formatCategory: 'portrait',
-    name: 'Event ID Card',
+    name: 'Kartu identitas acara',
     description: '65 × 105 mm · 1300×2100 px',
     physicalSpec: '65×105 mm · Margin 4 mm · Logo 17×10 mm · Foto 35×60 mm',
     aspectClass: 'aspect-[65/105]',
@@ -1186,7 +1196,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['TOTEBAG', 'TOTE_BAG'],
     deliverableGroup: 'merchandise',
     formatCategory: 'portrait',
-    name: 'Tote Bag',
+    name: 'Tote bag',
     description: '350 × 400 mm · 1400×1600 px',
     physicalSpec: '350×400 mm · Logo 78×45 mm · Tangan 3/4 · Resonansi 2/3',
     aspectClass: 'aspect-[7/8]',
@@ -1248,7 +1258,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['MUG', 'CANGKIR'],
     deliverableGroup: 'merchandise',
     formatCategory: 'horizontal',
-    name: 'Mug Keramik',
+    name: 'Mug keramik',
     description: '200 × 95 mm · 2000×950 px',
     physicalSpec: 'Bidang cetak 200×95 mm · Logo 45×25 mm',
     aspectClass: 'aspect-[40/19]',
@@ -1310,7 +1320,7 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     csvAliases: ['EMONEY', 'E_MONEY', 'KARTU_EMONEY', 'JAKCARD'],
     deliverableGroup: 'merchandise',
     formatCategory: 'horizontal',
-    name: 'Kartu E-Money',
+    name: 'Kartu uang elektronik',
     description: '85.6 × 54 mm · 1712×1080 px',
     physicalSpec: '85.6×54 mm · Logo 25×14 mm',
     aspectClass: 'aspect-[856/540]',
@@ -1710,46 +1720,7 @@ export function getAbadResonanceHex(handColor: AbadHandColorKey, _bg?: AbadBgKey
   return resolveStrictAbadAccentHex(handColor);
 }
 
-export function toAbadSentenceCase(raw: string): string {
-  const trimmed = raw
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-    .filter((line, idx, arr) => line.length > 0 || (idx > 0 && idx < arr.length - 1))
-    .join('\n')
-    .trim();
-  if (!trimmed) return '';
-
-  const lettersOnly = trimmed.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
-  let normalized = trimmed;
-  if (lettersOnly.length >= 2 && lettersOnly === lettersOnly.toUpperCase()) {
-    normalized = trimmed.toLowerCase();
-  }
-
-  // Enforce numeral "5 Abad" (never spelled-out "Lima Abad") and proper noun capitalization
-  normalized = normalized
-    .replace(/\blima\s+abad\b/gi, '5 Abad')
-    .replace(/\b5\s+abad\b/gi, '5 Abad')
-    .replace(/\bfive\s+centuries\b/gi, '5 Centuries')
-    .replace(/\b5\s+centuries\b/gi, '5 Centuries')
-    .replace(/\bjakarta\b/gi, 'Jakarta')
-    .replace(/\bindonesia\b/gi, 'Indonesia')
-    .replace(/\bbetawi\b/gi, 'Betawi');
-
-  // Ensure first alphabetical character at start of sentence (when starting with a word) is capitalized
-  normalized = normalized.replace(
-    /(^\s*[^A-Za-z0-9À-ÖØ-öø-ÿ]*|[.!?]\s+[^A-Za-z0-9À-ÖØ-öø-ÿ]*)([a-zà-öø-ÿ])/g,
-    (_m, prefix: string, ch: string) => `${prefix}${ch.toUpperCase()}`,
-  );
-
-  // Block all-lowercase strings even if starting with a numeral
-  const postLetters = normalized.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
-  if (postLetters.length > 0 && postLetters === postLetters.toLowerCase()) {
-    normalized = normalized.replace(/[a-zà-öø-ÿ]/, (ch) => ch.toUpperCase());
-  }
-
-  return normalized;
-}
+export { brandSentenceCase as toAbadSentenceCase } from './utils/brand';
 
 // ============================================================================
 // OFFICIAL CAMPAIGN PRESET PHOTO GALLERY (Shared across both template families)
@@ -1773,14 +1744,14 @@ export interface PresetPhoto {
 export const PRESET_PHOTOS: PresetPhoto[] = [
   {
     id: 'ojol-warga',
-    title: 'Pengemudi Ojol',
+    title: 'Pengemudi ojol',
     category: 'Potret warga',
     alt: 'Potret pengemudi ojek daring Jakarta tersenyum ramah mengenakan jaket hijau',
     src: new URL('./assets/images/preset_ojol_warga_1797077297418.jpg', import.meta.url).href,
   },
   {
     id: 'petugas-mrt',
-    title: 'Petugas Stasiun',
+    title: 'Petugas stasiun',
     category: 'Layanan publik',
     alt: 'Potret petugas transportasi publik Jakarta berseragam rapi di peron stasiun',
     src: new URL('./assets/images/preset_petugas_mrt_1797077300599.jpg', import.meta.url).href,
@@ -1794,14 +1765,14 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
   },
   {
     id: 'kota-tua-siang',
-    title: 'Kota Tua Siang',
+    title: 'Kota Tua pada siang hari',
     category: 'Latar terang',
     alt: 'Suasana pelataran Museum Fatahillah Kota Tua Jakarta di bawah langit siang cerah',
     src: new URL('./assets/images/preset_kota_tua_siang_1797077300111.jpg', import.meta.url).href,
   },
   {
     id: 'bundaran-hi-malam',
-    title: 'Bundaran HI Malam',
+    title: 'Bundaran HI pada malam hari',
     category: 'Latar gelap',
     alt: 'Panorama malam Bundaran HI dan gedung pencakar langit Jakarta dengan kembang api',
     src: new URL('./assets/images/preset_bundaran_hi_malam_1797077300870.jpg', import.meta.url).href,
@@ -1834,42 +1805,42 @@ export const PHOTO_FILTERS: PhotoFilterOption[] = [
     label: 'Asli',
     subtitle: 'Warna natural',
     previewFilterClass: '',
-    tonePreviewClasses: ['bg-neutral-700', 'bg-sky-500', 'bg-amber-300'],
+    tonePreviewClasses: ['bg-[#0C121D]', 'bg-[#139BFA]', 'bg-[#F8CC00]'],
   },
   {
     id: 'monochrome',
     label: 'Monokrom',
     subtitle: 'Hitam putih',
     previewFilterClass: 'grayscale contrast-125',
-    tonePreviewClasses: ['bg-neutral-950', 'bg-neutral-500', 'bg-neutral-100'],
+    tonePreviewClasses: ['bg-[#0C121D]', 'bg-white', 'bg-[#0C121D]'],
   },
   {
     id: 'warm-vintage',
-    label: 'Warm Vintage',
+    label: 'Vintage hangat',
     subtitle: 'Analog hangat',
     previewFilterClass: 'sepia-[.38] contrast-[.96] brightness-105 saturate-[.86]',
-    tonePreviewClasses: ['bg-[#3A2B22]', 'bg-[#B98552]', 'bg-[#F4DFC0]'],
+    tonePreviewClasses: ['bg-[#FC482E]', 'bg-[#F8CC00]', 'bg-white'],
   },
   {
     id: 'high-contrast',
-    label: 'Kontras Tinggi',
+    label: 'Kontras tinggi',
     subtitle: 'Tajam & tegas',
     previewFilterClass: 'contrast-[1.32] saturate-110',
-    tonePreviewClasses: ['bg-[#090D16]', 'bg-[#1D6FDB]', 'bg-[#FFF5D6]'],
+    tonePreviewClasses: ['bg-[#0C121D]', 'bg-[#139BFA]', 'bg-white'],
   },
   {
     id: 'cool-cinema',
-    label: 'Sinema Sejuk',
+    label: 'Sinema sejuk',
     subtitle: 'Teal & editorial',
     previewFilterClass: 'saturate-[.88] contrast-115 -hue-rotate-6',
-    tonePreviewClasses: ['bg-[#102A38]', 'bg-[#3C7A89]', 'bg-[#EAE4D7]'],
+    tonePreviewClasses: ['bg-[#0C121D]', 'bg-[#05D1A8]', 'bg-[#139BFA]'],
   },
   {
     id: 'vibrant-street',
     label: 'Vibrant',
     subtitle: 'Cerah & hidup',
     previewFilterClass: 'saturate-[1.3] contrast-105 brightness-105',
-    tonePreviewClasses: ['bg-[#16324F]', 'bg-[#05D1A8]', 'bg-[#F8CC00]'],
+    tonePreviewClasses: ['bg-[#9777C9]', 'bg-[#05D1A8]', 'bg-[#F8CC00]'],
   },
 ];
 

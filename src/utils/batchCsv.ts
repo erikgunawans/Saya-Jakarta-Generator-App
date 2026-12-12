@@ -468,7 +468,7 @@ export function resolveRowPhotoSource(
       kind: 'preset',
       preset: presetMatch,
       cacheKey: `preset:${presetMatch.id}`,
-      label: `${presetMatch.title} (Prasetel)`,
+      label: `${presetMatch.title} (prasetel)`,
     };
   }
 
@@ -501,18 +501,18 @@ export function evaluateBatchRows(
       if (!row.abadScheme) {
         errors.push(
           row.schemeRaw
-            ? `Scheme "${row.schemeRaw}" tidak dikenal (gunakan C1–C5 atau WHITE-GREEN / INK-RED)`
+            ? `Skema "${row.schemeRaw}" tidak dikenal (gunakan C1–C5 atau WHITE-GREEN / INK-RED)`
             : 'Kolom scheme kosong',
         );
       }
       if (effectiveAbadTemplate === 'H3' && !row.abadHeadline) {
-        errors.push('Kolom caption (Judul) wajib diisi pada template H3');
+        errors.push('Kolom caption (judul) wajib diisi pada template H3');
       }
     } else {
       if (!row.layout) {
         errors.push(
           row.layoutRaw
-            ? `Layout "${row.layoutRaw}" tidak dikenal (gunakan L1, L2, P1, S1, atau kode 5 Abad seperti IG_FEED, BANNER_2X1, POSTER_A4, ID_CARD)`
+            ? `Tata letak "${row.layoutRaw}" tidak dikenal (gunakan L1, L2, P1, S1, atau kode 5 Abad seperti IG_FEED, BANNER_2X1, POSTER_A4, ID_CARD)`
             : 'Kolom layout kosong',
         );
       }
@@ -520,7 +520,7 @@ export function evaluateBatchRows(
       if (!row.scheme) {
         errors.push(
           row.schemeRaw
-            ? `Scheme "${row.schemeRaw}" tidak dikenal (gunakan C1–C5)`
+            ? `Skema "${row.schemeRaw}" tidak dikenal (gunakan C1–C5)`
             : 'Kolom scheme kosong',
         );
       }
@@ -529,7 +529,7 @@ export function evaluateBatchRows(
         errors.push('Kolom caption kosong');
       } else if (row.parsedCaption.isOverLimit) {
         if (row.layout && !row.layout.blockDownloadOverLimit) {
-          warnings.push(`${row.parsedCaption.wordCount}/${WORD_LIMIT} kata (Story tetap diizinkan)`);
+          warnings.push(`${row.parsedCaption.wordCount}/${WORD_LIMIT} kata (format cerita tetap diizinkan)`);
         } else {
           errors.push(`Melebihi batas ${WORD_LIMIT} kata (${row.parsedCaption.wordCount} kata)`);
         }
@@ -584,9 +584,9 @@ export function buildSampleCsvContent(): string {
     'ojol-warga.jpg,"Saya hafal semua jalan tikus di Jakarta.",P1,C2,,,',
     'petugas-mrt.jpg,"Saya mengantar ribuan warga pulang dengan aman di Jakarta.",L1,C1,,,',
     'ojol-warga.jpg,"5 Abad menyalakan masa depan",IG_FEED,WHITE-GREEN,"22 Juni 2027",02,left',
-    'petugas-mrt.jpg,"5 Abad menyalakan masa depan",BANNER_2X1,INK-YELLOW,"Transportasi Publik Jakarta",02,center',
-    'ikon-betawi.jpg,"Merayakan warisan budaya Betawi",POSTER_A4,WHITE-RED,"Pameran Arsip & Budaya",01,left',
-    'petugas-mrt.jpg,"Panitia Pelaksana",ID_CARD,WHITE-BLUE,"Dinas Kebudayaan DKI Jakarta",02,left',
+    'petugas-mrt.jpg,"5 Abad menyalakan masa depan",BANNER_2X1,INK-YELLOW,"Transportasi publik Jakarta",02,center',
+    'ikon-betawi.jpg,"Merayakan warisan budaya Betawi",POSTER_A4,WHITE-RED,"Pameran arsip dan budaya",01,left',
+    'petugas-mrt.jpg,"Panitia pelaksana",ID_CARD,WHITE-BLUE,"Dinas Kebudayaan DKI Jakarta",02,left',
   ].join('\n');
 }
 

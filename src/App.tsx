@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
-  Copy,
   Cpu,
   Download,
   Eye,
@@ -65,6 +64,11 @@ import {
   computeLayoutGrid,
   resolveAbadGraphicGuardrails,
 } from './templates';
+import { brandSentenceCase } from './utils/brand';
+import { CitizenEditor } from './components/CitizenEditor';
+import { CopyCaptionButton } from './components/CopyCaptionButton';
+import { PhotoSourceTabs, photoAspectRatio } from './components/AiPhotoGenerator';
+import { downloadCanvasImage, type ImageFormat } from './utils/exportImage';
 import { AbadThumbnail } from './components/AbadThumbnail';
 import { BatchCsvSection, BatchPreviewPayload } from './components/BatchCsvSection';
 import { DeliverableFormatThumbnail, LayoutThumbnail } from './components/LayoutThumbnail';
@@ -279,14 +283,13 @@ export default function App() {
   const [abadSubheadline, setAbadSubheadline] = useState('');
   const [abadBodyCopy, setAbadBodyCopy] = useState('');
   const [abadSocialCaption, setAbadSocialCaption] = useState(
-    'Merayakan perjalanan 500 tahun Jakarta yang terus tumbuh bersama warganya menuju masa depan Kota Global yang inklusif dan berbudaya.\n\n#5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta',
+    'Merayakan perjalanan 500 tahun Jakarta yang terus tumbuh bersama warganya menuju masa depan kota global yang inklusif dan berbudaya.\n\n#5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta',
   );
   const [narrativeTopic, setNarrativeTopic] = useState('');
   const [visualCharacter, setVisualCharacter] = useState<AbadVisualCharacterId>('Festive');
   const [centuryEra, setCenturyEra] = useState<AbadCenturyEraId>('Abad 5 (The Acceleration)');
   const [isGeneratingCopy, setIsGeneratingCopy] = useState(false);
   const [generateCopyError, setGenerateCopyError] = useState<string | null>(null);
-  const [copiedCaption, setCopiedCaption] = useState(false);
 
   // Atomic Bahasa Indonesia <-> English localization state
   const [isLocalizing, setIsLocalizing] = useState(false);
@@ -319,10 +322,12 @@ export default function App() {
 
   // Step 2: In-memory photo, preset gallery & cutout state (never stored on disk or localStorage)
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [isGeneratedPhoto, setIsGeneratedPhoto] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<PresetPhotoId | null>(null);
   const [loadingPresetId, setLoadingPresetId] = useState<PresetPhotoId | null>(null);
   const [failedPresetThumbs, setFailedPresetThumbs] = useState<Record<string, boolean>>({});
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [photoPickerVersion, setPhotoPickerVersion] = useState(0);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [originalImg, setOriginalImg] = useState<HTMLImageElement | null>(null);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
@@ -359,6 +364,7 @@ export default function App() {
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -415,6 +421,9 @@ export default function App() {
     () => inspectBrandTextGuardrails(abadBodyCopy, { preserveLineBreaks: true }),
     [abadBodyCopy],
   );
+
+  const correctedCanvasCopy = [abadHeadlineAudit, abadSubheadlineAudit, abadBodyAudit]
+    .find((audit) => audit.wasModified)?.sanitized;
 
   // Revoke object URLs on unmount or replacement
   useEffect(() => {
@@ -523,6 +532,8 @@ export default function App() {
   const handleFamilyChange = (nextFamily: TemplateFamilyId) => {
     if (nextFamily === family) return;
     setFamily(nextFamily);
+    setExportError('');
+    if (nextFamily === 'ekspresi-pribadi') return;
     setPhotoOffsetX(0);
     setPhotoOffsetY(0);
     setPhotoScalePct(100);
@@ -537,6 +548,9 @@ export default function App() {
       }
     }
   };
+
+  const logoCorner = family === 'saya-jakarta' ? 'top-right'
+    : coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center' ? 'top-center' : 'top-left';
 
   const runPhotoVisionAnalysis = useCallback(
     async (
@@ -556,13 +570,6 @@ export default function App() {
 
       try {
         const preview = prepareVisionPreviewForApi(img);
-        const logoCorner =
-          family === 'saya-jakarta'
-            ? 'top-right'
-            : coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center'
-              ? 'top-center'
-              : 'top-left';
-
         const resp = await fetch('/api/analyze-photo', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -588,7 +595,7 @@ export default function App() {
           isTooBusy: Boolean(data.isTooBusy),
           suggestion:
             typeof data.suggestion === 'string' && data.suggestion.trim().length > 0
-              ? data.suggestion.trim()
+              ? brandSentenceCase(data.suggestion)
               : '',
         };
 
@@ -607,7 +614,7 @@ export default function App() {
         }
       }
     },
-    [abadLogoLang, coBrandingLockup, coBrandingSystem, family],
+    [abadLogoLang, logoCorner],
   );
 
   const processUploadedFile = async (
@@ -617,18 +624,18 @@ export default function App() {
       treatment: TreatmentId;
       abadTemplateId?: AbadTemplateId;
     },
+    generation?: AbortSignal,
   ) => {
     const targetFamily = overrideMode?.family ?? family;
     const targetTreatment = overrideMode?.treatment ?? treatment;
     const targetAbadTemplate = overrideMode?.abadTemplateId ?? abadTemplateId;
     const loadId = ++photoLoadRef.current;
-    cutoutJobRef.current++;
     setLoadingPresetId(null);
 
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(objectUrl);
-      if (photoLoadRef.current !== loadId) {
+      if (photoLoadRef.current !== loadId || generation?.aborted) {
         URL.revokeObjectURL(objectUrl);
         return;
       }
@@ -636,7 +643,9 @@ export default function App() {
       const minSide = Math.min(img.naturalWidth, img.naturalHeight);
       setLowResWarning(minSide < 1000 ? minSide : null);
 
+      cutoutJobRef.current++;
       setSelectedPresetId(null);
+      setIsGeneratedPhoto(Boolean(generation));
       setOriginalUrl(objectUrl);
       setOriginalImg(img);
       setOriginalFile(file);
@@ -665,8 +674,10 @@ export default function App() {
       }
     } catch {
       URL.revokeObjectURL(objectUrl);
-      if (photoLoadRef.current === loadId) {
-        setCutoutNotice('Berkas gambar tidak dapat dibaca. Gunakan JPG, PNG, atau WebP.');
+      if (photoLoadRef.current === loadId && !generation?.aborted) {
+        const message = 'Berkas gambar tidak dapat dibaca. Gunakan JPG, PNG, atau WebP.';
+        setCutoutNotice(message);
+        if (generation) throw new Error(message);
       }
     }
   };
@@ -675,6 +686,7 @@ export default function App() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setPhotoPickerVersion((v) => v + 1);
     await processUploadedFile(file);
   };
 
@@ -683,6 +695,7 @@ export default function App() {
     setIsDraggingFile(false);
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
+    setPhotoPickerVersion((v) => v + 1);
     await processUploadedFile(file);
   };
 
@@ -749,6 +762,7 @@ export default function App() {
       const minSide = Math.min(img.naturalWidth, img.naturalHeight);
       setLowResWarning(minSide < 1000 ? minSide : null);
 
+      setIsGeneratedPhoto(false);
       setSelectedPresetId(preset.id);
       setRightsConfirmed(true);
       setOriginalUrl(objectUrl);
@@ -788,6 +802,7 @@ export default function App() {
   };
 
   const handlePreviewBatchRow = (params: BatchPreviewPayload) => {
+    setPhotoPickerVersion((v) => v + 1);
     if (params.photoFilter) {
       setPhotoFilter(params.photoFilter);
       setPhotoFilterIntensity(100);
@@ -805,15 +820,13 @@ export default function App() {
       setAbadHandColor(params.handColor);
       setCoBrandingSystem(params.coBrandingSystem);
       setCoBrandingLockup(params.coBrandingLockup);
-      setAbadHeadline(params.headline);
-      setAbadSubheadline(params.subheadline);
+      setAbadHeadline(brandSentenceCase(params.headline));
+      setAbadSubheadline(brandSentenceCase(params.subheadline));
 
-      if (params.templateId === 'H2') {
-        setAbadHandPreset('full');
-        setAbadResonance(false);
-      } else if (params.templateId === 'H3') {
-        setAbadResonance(false);
-      }
+      setAbadHandPreset(params.templateId === 'H3' ? 'halfRight' : 'full');
+      setAbadResonance(params.templateId === 'H1');
+      setAbadHandPlacement('center');
+      setAbadFlipHorizontal(false);
 
       const overrideMode = {
         family: '5-abad' as TemplateFamilyId,
@@ -830,7 +843,7 @@ export default function App() {
       setLayoutId(params.layoutId);
       setSchemeId(params.schemeId);
       setTreatment(params.treatment);
-      setMiddleCaption(params.captionRaw);
+      setMiddleCaption(extractMiddleFromFullCaption(params.captionRaw));
 
       const overrideMode = {
         family: 'saya-jakarta' as TemplateFamilyId,
@@ -869,12 +882,8 @@ export default function App() {
     // - H3 (full-bleed photographic background) automatically disables Resonance
     if (nextTemplate === 'H2') {
       setAbadHandPreset('full');
-      setAbadResonance(false);
-    } else if (nextTemplate === 'H3') {
-      setAbadResonance(false);
-      if (abadHandPreset === 'full') {
-        setAbadHandPreset('halfRight');
-      }
+    } else if (nextTemplate === 'H3' && abadHandPreset === 'full') {
+      setAbadHandPreset('halfRight');
     }
 
     if (nextTemplate === 'H1' && originalImg && originalFile && !cutoutImg && !isProcessingCutout) {
@@ -889,10 +898,6 @@ export default function App() {
       return;
     }
     setAbadHandPreset(nextPreset);
-    // CRITICAL RULE: automatically disable Resonance whenever any cropped hand preset (2, 3, or 4) is selected
-    if (nextPreset !== 'full') {
-      setAbadResonance(false);
-    }
   };
 
   const handleDeviceRedo = () => {
@@ -909,6 +914,8 @@ export default function App() {
   };
 
   const handleRemovePhoto = () => {
+    setIsGeneratedPhoto(false);
+    setPhotoPickerVersion((v) => v + 1);
     photoLoadRef.current++;
     cutoutJobRef.current++;
     visionJobRef.current++;
@@ -994,13 +1001,13 @@ export default function App() {
       // in one synchronous React render batch so mixed-language states never occur.
       setAbadLogoLang(nextLang);
       if (typeof data.headline === 'string') {
-        setAbadHeadline(data.headline);
+        setAbadHeadline(brandSentenceCase(data.headline));
       }
       if (typeof data.subheadline === 'string') {
-        setAbadSubheadline(data.subheadline);
+        setAbadSubheadline(brandSentenceCase(data.subheadline));
       }
       if (typeof data.bodyCopy === 'string') {
-        setAbadBodyCopy(data.bodyCopy);
+        setAbadBodyCopy(brandSentenceCase(data.bodyCopy));
       }
       if (typeof data.caption === 'string') {
         setAbadSocialCaption(data.caption ? ensureOfficialHashtags(data.caption) : '');
@@ -1054,8 +1061,8 @@ export default function App() {
         throw new Error(data.error || 'Gagal membuat narasi kampanye 5 Abad Jakarta.');
       }
 
-      setAbadHeadline(data.headline);
-      setAbadSubheadline(data.subheadline);
+      setAbadHeadline(brandSentenceCase(data.headline));
+      setAbadSubheadline(brandSentenceCase(data.subheadline));
       if (typeof data.caption === 'string' && data.caption.trim().length > 0) {
         setAbadSocialCaption(ensureOfficialHashtags(data.caption));
       }
@@ -1065,17 +1072,6 @@ export default function App() {
       );
     } finally {
       setIsGeneratingCopy(false);
-    }
-  };
-
-  const handleCopySocialCaption = async () => {
-    const finalCaption = ensureOfficialHashtags(abadSocialCaption);
-    try {
-      await navigator.clipboard.writeText(finalCaption);
-      setCopiedCaption(true);
-      window.setTimeout(() => setCopiedCaption(false), 2000);
-    } catch {
-      setCopiedCaption(false);
     }
   };
 
@@ -1127,7 +1123,7 @@ export default function App() {
       if (!resp.ok || !Array.isArray(data.suggestions)) {
         throw new Error(data.error || 'Gagal mendapatkan saran kalimat.');
       }
-      setSuggestions(data.suggestions);
+      setSuggestions(data.suggestions.map((suggestion) => brandSentenceCase(suggestion)));
     } catch (err) {
       setSuggestError(err instanceof Error ? err.message : 'Gagal menghubungi layanan saran.');
     } finally {
@@ -1137,16 +1133,23 @@ export default function App() {
 
   // Render live canvas whenever state changes
   useEffect(() => {
-    const canvas = previewCanvasRef.current;
-    if (!canvas) return;
+    const preview = previewCanvasRef.current;
+    if (!preview) return;
+    // Keep asynchronous logo and font loads from painting over a newer selection.
+    const frame = document.createElement('canvas');
     let cancelled = false;
+    const displayFrame = () => {
+      preview.width = frame.width;
+      preview.height = frame.height;
+      preview.getContext('2d')?.drawImage(frame, 0, 0);
+    };
 
     if (family === '5-abad') {
       const previewScale = Math.min(
         1,
         2200 / Math.max(activeAbadSize.width, activeAbadSize.height),
       );
-      renderAbadCanvas(canvas, {
+      renderAbadCanvas(frame, {
         templateId: abadTemplateId,
         sizeSpec: activeAbadSize,
         background: abadBackground,
@@ -1176,6 +1179,7 @@ export default function App() {
       })
         .then((res) => {
           if (!cancelled) {
+            displayFrame();
             setAbadFitResult(res);
             setActiveLogoPlacement(res.logoPlacement);
             setRenderError(null);
@@ -1187,7 +1191,7 @@ export default function App() {
           }
         });
     } else {
-      renderCampaignCanvas(canvas, {
+      renderCampaignCanvas(frame, {
         layout: activeLayout,
         scheme: activeScheme,
         treatment,
@@ -1206,6 +1210,7 @@ export default function App() {
       })
         .then((placement) => {
           if (!cancelled) {
+            displayFrame();
             setActiveLogoPlacement(placement);
             setRenderError(null);
           }
@@ -1297,28 +1302,24 @@ export default function App() {
 
   const canDownload =
     Boolean(originalImg) &&
-    rightsConfirmed &&
+    (isGeneratedPhoto || rightsConfirmed) &&
     !isDownloadBlockedByWordLimit &&
     !isAbadMissingRequiredHeadline &&
     !isProcessingCutout &&
     !isExporting;
 
-  const exportFileName =
+  const exportBasename =
     family === '5-abad'
-      ? `5abad-jakarta_${abadTemplateId.toLowerCase()}_${abadSizeId}_${coBrandingSystem === 'sistem-02' ? 's02' : 's01'}_${getFormattedDate()}.png`
-      : `saya-jakarta_${activeLayout.id.toLowerCase()}_${activeScheme.id.toLowerCase()}_${getFormattedDate()}.png`;
+      ? `5abad-jakarta_${abadTemplateId.toLowerCase()}_${abadSizeId}_${coBrandingSystem === 'sistem-02' ? 's02' : 's01'}_${getFormattedDate()}`
+      : `saya-jakarta_${activeLayout.id.toLowerCase()}_${activeScheme.id.toLowerCase()}_${getFormattedDate()}`;
 
-  const handleDownload = async (scaleMultiplier: 1 | 2) => {
+  const handleDownload = async (format: ImageFormat) => {
     if (!canDownload) return;
     setIsExporting(true);
+    setExportError('');
     try {
       const exportCanvas = document.createElement('canvas');
       if (family === '5-abad') {
-        const maxSide = Math.max(activeAbadSize.width, activeAbadSize.height);
-        const safeExportScale =
-          scaleMultiplier === 2 && maxSide * 2 > 10000
-            ? Math.max(1, 10000 / maxSide)
-            : scaleMultiplier;
         await renderAbadCanvas(exportCanvas, {
           templateId: abadTemplateId,
           sizeSpec: activeAbadSize,
@@ -1345,7 +1346,7 @@ export default function App() {
           photoScale: photoScalePct / 100,
           photoFilter,
           photoFilterIntensity,
-          exportScale: safeExportScale,
+          exportScale: 1,
         });
       } else {
         await renderCampaignCanvas(exportCanvas, {
@@ -1363,51 +1364,41 @@ export default function App() {
           photoScale: photoScalePct / 100,
           photoFilter,
           photoFilterIntensity,
-          exportScale: scaleMultiplier,
+          exportScale: 1,
         });
       }
 
-      const blob = await new Promise<Blob | null>((resolve) =>
-        exportCanvas.toBlob(resolve, 'image/png'),
-      );
-      if (!blob) throw new Error('Gagal membuat berkas PNG.');
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = exportFileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      await downloadCanvasImage(exportCanvas, exportBasename, format);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Gagal mengunduh gambar.');
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-950 transition-colors duration-200 dark:bg-[#0C121D] dark:text-neutral-100">
+    <div className="min-h-screen bg-brand-surface text-brand-ink">
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
-      <header className="border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#111927]">
+      <header className="border-b border-brand-line bg-brand-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="text-lg font-extrabold tracking-tight text-neutral-950 whitespace-nowrap shrink-0 dark:text-white">
-              {family === '5-abad'
+            <h1 className="text-lg font-bold tracking-tight text-brand-ink whitespace-nowrap shrink-0">
+              {family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
                 ? abadLogoLang === 'en'
-                  ? '5 Centuries of Jakarta Generator'
-                  : '5 Abad Jakarta Generator'
-                : 'Saya … Jakarta Generator'}
-            </span>
+                  ? 'Generator for 5 Centuries of Jakarta'
+                  : 'Generator 5 Abad Jakarta'
+                : 'Generator Saya … Jakarta'}
+            </h1>
           </div>
 
           <div className="flex items-center gap-2.5">
             {/* Prominent Atomic Bahasa Indonesia <-> English Switch */}
-            <div
+            {family !== 'ekspresi-pribadi' && <div
               role="group"
-              aria-label="Alihkan bahasa logo dan teks kanvas secara atomik (ID / EN)"
-              className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-700 dark:bg-neutral-900"
+              aria-label="Bahasa logo dan teks kanvas"
+              className="inline-flex items-center gap-1 rounded-lg border border-brand-line bg-brand-surface p-1"
             >
-              <span className="hidden items-center gap-1 pl-2 pr-1 text-[11px] font-bold text-neutral-600 sm:inline-flex dark:text-neutral-300">
+              <span className="hidden items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-brand-quiet sm:inline-flex">
                 {isLocalizing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#139BFA]" />
                 ) : (
@@ -1421,17 +1412,14 @@ export default function App() {
                 disabled={isLocalizing}
                 aria-pressed={abadLogoLang === 'id'}
                 onClick={() => void handleAtomicLanguageSwitch('id')}
-                title="Bahasa Indonesia — logo-5abad-color.svg / logo-5abad-white.svg + teks Bahasa Indonesia"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition-colors disabled:cursor-wait ${
+                title="Gunakan logo dan teks bahasa Indonesia"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait ${
                   abadLogoLang === 'id'
-                    ? 'bg-[#0C121D] text-white shadow-xs dark:bg-[#139BFA] dark:text-white'
-                    : 'text-neutral-700 hover:bg-white/80 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                    ? 'bg-brand-inverse text-brand-inverse'
+                    : 'text-brand-ink hover:underline'
                 }`}
               >
-                <span>ID</span>
-                <span className="hidden text-[11px] font-semibold opacity-85 md:inline">
-                  Indonesia
-                </span>
+                Indonesia
               </button>
 
               <button
@@ -1439,35 +1427,32 @@ export default function App() {
                 disabled={isLocalizing}
                 aria-pressed={abadLogoLang === 'en'}
                 onClick={() => void handleAtomicLanguageSwitch('en')}
-                title="English — logo-5abad-en-color.svg / logo-5abad-en-white.svg + English copy"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition-colors disabled:cursor-wait ${
+                title="Use the English logo and copy"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait ${
                   abadLogoLang === 'en'
-                    ? 'bg-[#0C121D] text-white shadow-xs dark:bg-[#139BFA] dark:text-white'
-                    : 'text-neutral-700 hover:bg-white/80 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                    ? 'bg-brand-inverse text-brand-inverse'
+                    : 'text-brand-ink hover:underline'
                 }`}
               >
-                <span>EN</span>
-                <span className="hidden text-[11px] font-semibold opacity-85 md:inline">
-                  English
-                </span>
+                English
               </button>
-            </div>
+            </div>}
 
             <button
               type="button"
               onClick={() => setIsDark((prev) => !prev)}
-              className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:underline whitespace-nowrap shrink-0"
               aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              <span className="hidden sm:inline">{isDark ? 'Mode Terang' : 'Mode Gelap'}</span>
+              <span className="hidden sm:inline">{isDark ? 'Mode terang' : 'Mode gelap'}</span>
             </button>
           </div>
         </div>
 
-        {localizationError && (
-          <div className="border-t border-[#FC482E]/30 bg-[#FC482E]/10 px-4 py-2 sm:px-6">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 text-xs font-medium text-[#FC482E]">
+        {family !== 'ekspresi-pribadi' && localizationError && (
+          <div className="border-t border-[#FC482E] bg-brand-surface px-4 py-2 sm:px-6">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 text-xs font-normal text-brand-ink">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>{localizationError}</span>
@@ -1476,7 +1461,7 @@ export default function App() {
                 type="button"
                 onClick={() => setLocalizationError(null)}
                 aria-label="Tutup pesan kesalahan lokalisasi"
-                className="rounded p-1 hover:bg-[#FC482E]/15"
+                className="rounded p-1 hover:underline"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1487,75 +1472,75 @@ export default function App() {
 
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-        <div className="flex flex-col-reverse gap-8 lg:grid lg:grid-cols-[minmax(360px,460px)_1fr] lg:items-start">
-          {/* LEFT COLUMN: Family Switch + 4 Steps */}
-          <div className="space-y-6">
-            {/* Family Switch above Step 1 */}
-            <div
-              role="tablist"
-              aria-label="Pilih keluarga template"
-              className="grid grid-cols-2 gap-1.5 rounded-xl border border-neutral-200 bg-white p-1.5 dark:border-neutral-800 dark:bg-[#111927]"
-            >
-              {TEMPLATE_FAMILIES.map((item) => {
-                const active = item.id === family;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => handleFamilyChange(item.id)}
-                    className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
-                      active
-                        ? 'bg-[#0C121D] text-white dark:bg-[#139BFA] dark:text-white'
-                        : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800/70'
-                    }`}
-                  >
-                    <div className="text-xs font-extrabold leading-tight">{item.label}</div>
-                    <div
-                      className={`mt-0.5 text-[11px] font-medium leading-tight ${
-                        active
-                          ? 'text-neutral-300 dark:text-white/85'
-                          : 'text-neutral-500 dark:text-neutral-400'
-                      }`}
-                    >
-                      {item.subtitle}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+        <div
+          role="tablist"
+          aria-label="Pilih keluarga template"
+          className="mb-6 grid grid-cols-3 gap-1.5 rounded-xl border border-brand-line bg-brand-surface p-1.5"
+        >
+          {TEMPLATE_FAMILIES.map((item) => {
+            const active = item.id === family;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleFamilyChange(item.id)}
+                className={`min-w-0 rounded-lg px-2 py-2.5 text-left sm:px-3 transition-colors ${
+                  active
+                    ? 'bg-brand-inverse text-brand-inverse'
+                    : 'text-brand-ink hover:underline'
+                }`}
+              >
+                <div className="text-xs font-medium leading-tight">{item.label}</div>
+                <div
+                  className={`mt-0.5 text-[11px] font-normal leading-tight ${
+                    active
+                      ? 'text-brand-inverse'
+                      : 'text-brand-quiet'
+                  }`}
+                >
+                  {item.subtitle}
+                </div>
+              </button>
+            );
+          })}
+        </div>
 
+        <CitizenEditor active={family === 'ekspresi-pribadi'} />
+        {family !== 'ekspresi-pribadi' && <div className="flex flex-col-reverse gap-8 lg:grid lg:grid-cols-[minmax(360px,460px)_1fr] lg:items-start">
+          {/* LEFT COLUMN: 4 Steps */}
+          <div className="space-y-6">
             {/* Quick jump to Batch CSV -> ZIP section */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-[#111927]">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-surface px-4 py-3">
               <div className="min-w-0">
-                <div className="text-xs font-extrabold text-neutral-950 dark:text-white">
+                <div className="text-xs font-medium text-brand-ink">
                   Ekspor banyak baris sekaligus?
                 </div>
-                <div className="mt-0.5 truncate text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                  CSV (L1–S1, IG Feed/Story, OOH, Poster, Merch) → ZIP
+                <div className="mt-0.5 truncate text-[11px] font-normal text-brand-quiet">
+                  Unggah CSV dan unduh semua gambar dalam satu berkas ZIP.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => batchSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-neutral-50 px-3 py-2 text-xs font-extrabold text-neutral-900 transition-colors hover:border-[#139BFA] hover:text-[#139BFA] whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white dark:hover:border-[#139BFA]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline whitespace-nowrap shrink-0"
               >
                 <FolderArchive className="h-3.5 w-3.5" />
-                <span>Batch CSV → ZIP</span>
+                <span>Ekspor dari CSV</span>
               </button>
             </div>
 
             {/* Step 1: Pilih template */}
             {family === 'saya-jakarta' ? (
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
-                <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
+              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+                <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   1. Pilih template
                 </h2>
 
                 {/* Layout Thumbnails */}
                 <div className="mt-4">
-                  <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  <p className="text-xs font-medium text-brand-quiet">
                     Ukuran & tata letak
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2.5">
@@ -1568,18 +1553,22 @@ export default function App() {
                           onClick={() => setLayoutId(layout.id)}
                           className={`flex flex-col items-stretch gap-2.5 overflow-hidden rounded-lg border p-2.5 text-left transition-colors sm:p-3 ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-white/80 p-1.5 dark:bg-neutral-950/40">
-                            <LayoutThumbnail layout={layout} scheme={activeScheme} />
+                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-brand-surface p-1.5">
+                            <LayoutThumbnail
+                              layout={layout}
+                              scheme={activeScheme}
+                              logoLang={abadLogoLang}
+                            />
                           </div>
                           <div className="w-full min-w-0">
-                            <div className="text-xs font-extrabold leading-snug wrap-break-word text-neutral-950 dark:text-white">
+                            <div className="text-xs font-medium leading-snug wrap-break-word text-brand-ink">
                               {layout.id} · {layout.name}
                             </div>
-                            <div className="mt-0.5 text-[11px] font-medium leading-tight text-neutral-500 tabular-nums dark:text-neutral-400">
+                            <div className="mt-0.5 text-[11px] font-normal leading-tight text-brand-quiet tabular-nums">
                               {layout.description}
                             </div>
                           </div>
@@ -1591,7 +1580,7 @@ export default function App() {
 
                 {/* Photo Treatment */}
                 <div className="mt-5">
-                  <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  <p className="text-xs font-medium text-brand-quiet">
                     Perlakuan foto
                   </p>
                   <div className="mt-2 space-y-2">
@@ -1604,15 +1593,15 @@ export default function App() {
                           onClick={() => handleTreatmentChange(item.id)}
                           className={`flex w-full items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
                           <div>
-                            <div className="text-xs font-extrabold text-neutral-950 dark:text-white">
+                            <div className="text-xs font-medium text-brand-ink">
                               {item.label}
                             </div>
-                            <div className="mt-0.5 text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+                            <div className="mt-0.5 text-[11px] font-normal text-brand-quiet">
                               {item.description}
                             </div>
                           </div>
@@ -1627,7 +1616,7 @@ export default function App() {
 
                 {/* Colour Scheme */}
                 <div className="mt-5">
-                  <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  <p className="text-xs font-medium text-brand-quiet">
                     Skema warna resmi
                   </p>
                   <div className="mt-2 grid grid-cols-5 gap-2">
@@ -1641,8 +1630,8 @@ export default function App() {
                           title={scheme.name}
                           className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
                           <div className="grid grid-cols-2 gap-0.5 overflow-hidden rounded">
@@ -1651,7 +1640,7 @@ export default function App() {
                             <span className={`h-3.5 w-3.5 ${SWATCH_BG_CLASS[scheme.quotePanel]}`} />
                             <span className={`h-3.5 w-3.5 ${SWATCH_BG_CLASS[scheme.quoteMarks]}`} />
                           </div>
-                          <span className="text-[11px] font-extrabold text-neutral-900 dark:text-neutral-100">
+                          <span className="text-[11px] font-medium text-brand-ink">
                             {scheme.id}
                           </span>
                         </button>
@@ -1661,14 +1650,14 @@ export default function App() {
                 </div>
               </section>
             ) : (
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
-                <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
+              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+                <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   1. Pilih template
                 </h2>
 
                 {/* Template (H1, H2, H3) */}
                 <div className="mt-4">
-                  <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  <p className="text-xs font-medium text-brand-quiet">
                     Template
                   </p>
                   <div className="mt-2 grid grid-cols-3 gap-2.5">
@@ -1681,37 +1670,38 @@ export default function App() {
                           onClick={() => handleAbadTemplateChange(tpl.id)}
                           className={`flex flex-col items-stretch gap-2 overflow-hidden rounded-lg border p-2.5 text-left transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-white/80 p-1.5 dark:bg-neutral-950/40">
+                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-brand-surface p-1.5">
                             <AbadThumbnail
                               templateId={tpl.id}
                               sizeSpec={activeAbadSize}
                               background={abadBackground}
                               handColor={abadHandColor}
-                              resonanceEnabled={tpl.allowsResonance && abadGuardrails.effectiveResonance}
+                              resonanceEnabled={abadResonance}
                               handPreset={
                                 tpl.id === 'H2'
                                   ? 'full'
-                                  : tpl.id === 'H3' && abadHandPreset === 'full'
+                                  : tpl.id === 'H3' && !selected && abadHandPreset === 'full'
                                     ? 'halfRight'
-                                    : abadGuardrails.effectivePreset
+                                    : abadHandPreset
                               }
-                              handScale={abadGuardrails.effectiveScale}
-                              handPlacement={abadGuardrails.effectivePlacement}
+                              handScale={abadHandScale}
+                              handPlacement={abadHandPlacement}
                               flipHorizontal={abadFlipHorizontal}
                               coBrandingSystem={coBrandingSystem}
                               coBrandingLockup={coBrandingLockup}
-                              hasPartnerLogo={Boolean(institutionLogo)}
+                              logoLang={abadLogoLang}
+                              institutionLogo={institutionLogo}
                             />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs font-extrabold leading-snug text-neutral-950 dark:text-white">
+                            <div className="text-xs font-medium leading-snug text-brand-ink">
                               {tpl.id}
                             </div>
-                            <div className="mt-0.5 text-[11px] font-medium leading-tight text-neutral-600 dark:text-neutral-400">
+                            <div className="mt-0.5 text-[11px] font-normal leading-tight text-brand-quiet">
                               {tpl.name}
                             </div>
                           </div>
@@ -1723,20 +1713,13 @@ export default function App() {
 
                 {/* Chapter 4 & 5 Complete Multi-Format Deliverable Suite */}
                 <div className="mt-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                      Format &amp; ukuran deliverable (Bab 4 &amp; 5)
-                    </p>
-                    <span className="text-[11px] font-extrabold text-neutral-700 tabular-nums dark:text-neutral-300">
-                      {activeAbadSize.csvCode}
-                    </span>
-                  </div>
+                  <p className="text-xs font-medium text-brand-quiet">Format dan ukuran</p>
 
                   {/* Category Tabs: Media Sosial / OOH & Cetak / Acara & Merch */}
                   <div
                     role="tablist"
-                    aria-label="Kategori format deliverable 5 Abad Jakarta"
-                    className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900/60"
+                    aria-label="Kategori format 5 Abad Jakarta"
+                    className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-brand-line bg-brand-surface p-1"
                   >
                     {ABAD_DELIVERABLE_GROUPS.map((grp) => {
                       const active = grp.id === abadDeliverableGroup;
@@ -1749,11 +1732,11 @@ export default function App() {
                           onClick={() => setAbadDeliverableGroup(grp.id)}
                           className={`rounded-md px-2 py-1.5 text-center transition-colors ${
                             active
-                              ? 'bg-[#0C121D] text-white dark:bg-[#139BFA] dark:text-white'
-                              : 'text-neutral-700 hover:bg-neutral-200/70 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                              ? 'bg-brand-inverse text-brand-inverse'
+                              : 'text-brand-ink hover:underline'
                           }`}
                         >
-                          <div className="truncate text-[11px] font-extrabold leading-tight">
+                          <div className="truncate text-[11px] font-medium leading-tight">
                             {grp.label}
                           </div>
                         </button>
@@ -1777,33 +1760,34 @@ export default function App() {
                           }}
                           className={`flex flex-col items-stretch gap-2 overflow-hidden rounded-lg border p-2.5 text-left transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="flex h-14 w-full items-center justify-center rounded bg-white/85 p-1.5 dark:bg-neutral-950/45">
+                          <div className="flex h-14 w-full items-center justify-center rounded bg-brand-surface p-1.5">
                             <DeliverableFormatThumbnail
                               sizeSpec={sz}
                               background={abadBackground}
                               handColor={abadHandColor}
                               coBrandingSystem={coBrandingSystem}
                               coBrandingLockup={coBrandingLockup}
-                              hasPartnerLogo={Boolean(institutionLogo)}
+                              logoLang={abadLogoLang}
+                              institutionLogo={institutionLogo}
                             />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-start justify-between gap-1">
-                              <span className="truncate text-xs font-extrabold leading-snug text-neutral-950 dark:text-white">
+                              <span className="truncate text-xs font-medium leading-snug text-brand-ink">
                                 {sz.name}
                               </span>
                               {selected && (
                                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#139BFA]" />
                               )}
                             </div>
-                            <div className="mt-0.5 text-[11px] font-medium leading-tight text-neutral-500 tabular-nums dark:text-neutral-400">
+                            <div className="mt-0.5 text-[11px] font-normal leading-tight text-brand-quiet tabular-nums">
                               {sz.description}
                             </div>
-                            <div className="mt-0.5 truncate text-[10px] font-medium text-neutral-400 tabular-nums dark:text-neutral-500">
+                            <div className="mt-0.5 truncate text-[10px] font-normal text-brand-quiet tabular-nums">
                               {sz.physicalSpec ?? sz.logoSpec.specLabel}
                             </div>
                           </div>
@@ -1813,14 +1797,14 @@ export default function App() {
                   </div>
 
                   {/* Active format grid & logo specification summary */}
-                  <div className="mt-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-600 tabular-nums dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-400">
+                  <div className="mt-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-quiet tabular-nums">
                     <div>
                       Grid <strong>{activeAbadSize.gridColumns} kol × 12 bar</strong> · Margin{' '}
                       <strong>{activeAbadSize.margin} px</strong> · Logo{' '}
                       <strong>{activeAbadSize.logoSpec.specLabel}</strong>
                     </div>
                     {activeAbadSize.physicalSpec && (
-                      <div className="mt-0.5 text-neutral-500 dark:text-neutral-400">
+                      <div className="mt-0.5 text-brand-quiet">
                         Spesifikasi fisik: {activeAbadSize.physicalSpec}
                       </div>
                     )}
@@ -1828,13 +1812,13 @@ export default function App() {
                 </div>
 
                 {/* Institutional Co-Branding Toggle: Sistem 01 vs. Sistem 02 */}
-                <div className="mt-5 rounded-lg border border-neutral-200 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/45">
+                <div className="mt-5 rounded-lg border border-brand-line bg-brand-surface p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                    <p className="text-xs font-medium text-brand-ink">
                       Sistem ko-branding instansi
                     </p>
-                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                      Bab 4 · Sistem 01 / 02
+                    <span className="text-[11px] font-normal text-brand-quiet">
+                      Bab 4 · Sistem 01 dan 02
                     </span>
                   </div>
 
@@ -1849,15 +1833,15 @@ export default function App() {
                           title={sys.description}
                           className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/10 dark:border-[#139BFA] dark:bg-[#139BFA]/18'
-                              : 'border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="text-xs font-extrabold text-neutral-950 dark:text-white">
+                          <div className="text-xs font-medium text-brand-ink">
                             {sys.shortLabel}
                           </div>
-                          <div className="mt-0.5 text-[10px] font-medium leading-tight text-neutral-500 dark:text-neutral-400">
-                            {sys.id === 'sistem-01' ? 'Standalone 5 Abad' : 'Jaya Raya + Instansi'}
+                          <div className="mt-0.5 text-[10px] font-normal leading-tight text-brand-quiet">
+                            {sys.id === 'sistem-01' ? 'Logo 5 Abad' : 'Jaya Raya dan instansi'}
                           </div>
                         </button>
                       );
@@ -1865,9 +1849,9 @@ export default function App() {
                   </div>
 
                   {coBrandingSystem === 'sistem-02' && (
-                    <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+                    <div className="mt-3 space-y-3 border-t border-brand-line pt-3">
                       <div>
-                        <p className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-200">
+                        <p className="text-[11px] font-medium text-brand-ink">
                           Tata letak penempatan logo (Sistem 02)
                         </p>
                         <div className="mt-1.5 space-y-1.5">
@@ -1880,15 +1864,15 @@ export default function App() {
                                 onClick={() => setCoBrandingLockup(lkp.id)}
                                 className={`flex w-full items-start justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
                                   selected
-                                    ? 'border-[#139BFA] bg-[#139BFA]/10 dark:border-[#139BFA] dark:bg-[#139BFA]/18'
-                                    : 'border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700'
+                                    ? 'border-[#139BFA] bg-brand-surface'
+                                    : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                                 }`}
                               >
                                 <div className="min-w-0">
-                                  <div className="text-xs font-extrabold text-neutral-950 dark:text-white">
+                                  <div className="text-xs font-medium text-brand-ink">
                                     {lkp.label}
                                   </div>
-                                  <div className="mt-0.5 text-[11px] font-medium leading-snug text-neutral-500 dark:text-neutral-400">
+                                  <div className="mt-0.5 text-[11px] font-normal leading-snug text-brand-quiet">
                                     {lkp.description}
                                   </div>
                                 </div>
@@ -1901,12 +1885,12 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2.5 rounded-lg border border-neutral-200 bg-white p-2.5 dark:border-neutral-800 dark:bg-neutral-900">
+                      <div className="flex items-center justify-between gap-2.5 rounded-lg border border-brand-line bg-brand-surface p-2.5">
                         <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                          <div className="text-xs font-medium text-brand-ink">
                             Logo mitra / BUMD / sponsor (opsional)
                           </div>
-                          <div className="mt-0.5 text-[11px] font-medium leading-tight text-neutral-500 dark:text-neutral-400">
+                          <div className="mt-0.5 text-[11px] font-normal leading-tight text-brand-quiet">
                             Mis. MRT Jakarta, Transjakarta, atau komunitas.
                           </div>
                         </div>
@@ -1916,19 +1900,19 @@ export default function App() {
                             <img
                               src={institutionPreviewUrl}
                               alt="Logo mitra instansi"
-                              className="h-8 w-auto max-w-20 rounded border border-neutral-200 bg-white p-0.5 object-contain dark:border-neutral-700"
+                              className="h-8 w-auto max-w-20 rounded border border-brand-line bg-brand-surface p-0.5 object-contain"
                             />
                             <button
                               type="button"
                               onClick={handleRemoveInstitutionLogo}
-                              className="rounded-lg border border-neutral-200 p-1.5 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                              className="rounded-lg border border-brand-line p-1.5 text-brand-quiet hover:underline"
                               aria-label="Hapus logo mitra instansi"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         ) : (
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 py-1.5 text-xs font-extrabold text-neutral-800 hover:bg-neutral-100 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0">
                             <ImagePlus className="h-3.5 w-3.5" />
                             <span>Unggah logo</span>
                             <input
@@ -1941,8 +1925,8 @@ export default function App() {
                         )}
                       </div>
 
-                      <p className="text-[11px] leading-snug font-medium text-neutral-500 dark:text-neutral-400">
-                        Aturan wajib: Lambang <strong>Jaya Raya</strong> selalu ditempatkan di
+                      <p className="text-[11px] leading-snug font-normal text-brand-quiet">
+                        Lambang <strong>Jaya Raya</strong> selalu ditempatkan di
                         sebelah <strong>kiri</strong> logo <strong>5 Abad Jakarta</strong> dengan
                         jarak aman minimal <strong>1X</strong> (tinggi huruf &ldquo;J&rdquo;).
                       </p>
@@ -1953,11 +1937,11 @@ export default function App() {
                 {/* Background (strictly #FFFFFF or #0C121D) */}
                 <div className="mt-5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    <p className="text-xs font-medium text-brand-quiet">
                       Warna latar resmi
                     </p>
                     {abadTemplateId === 'H3' && (
-                      <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">
+                      <span className="text-[11px] font-normal text-brand-quiet">
                         Tertutup foto penuh
                       </span>
                     )}
@@ -1972,14 +1956,14 @@ export default function App() {
                           onClick={() => setAbadBackground(bg.id)}
                           className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
                           <span
-                            className={`h-4 w-4 shrink-0 rounded border border-neutral-300 dark:border-neutral-600 ${SWATCH_BG_CLASS[bg.id]}`}
+                            className={`h-4 w-4 shrink-0 rounded border border-brand-line ${SWATCH_BG_CLASS[bg.id]}`}
                           />
-                          <span className="text-xs font-extrabold text-neutral-950 dark:text-white">
+                          <span className="text-xs font-medium text-brand-ink">
                             {bg.label}
                           </span>
                         </button>
@@ -1991,10 +1975,10 @@ export default function App() {
                 {/* Solid 100%-opacity Hand Graphic Colour (5 official palette colours) */}
                 <div className="mt-5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    <p className="text-xs font-medium text-brand-quiet">
                       Warna grafis tangan (100% solid)
                     </p>
-                    <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">
+                    <span className="text-[11px] font-normal text-brand-quiet">
                       5 warna resmi
                     </span>
                   </div>
@@ -2009,12 +1993,12 @@ export default function App() {
                           title={`${col.label} (${col.hex})`}
                           className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
                           <span className={`h-5 w-5 rounded ${SWATCH_BG_CLASS[col.id]}`} />
-                          <span className="text-[11px] font-extrabold text-neutral-900 dark:text-neutral-100">
+                          <span className="text-[11px] font-medium text-brand-ink">
                             {col.label}
                           </span>
                         </button>
@@ -2026,22 +2010,22 @@ export default function App() {
                 {/* Chapter 3 Legal Hand Silhouette Crop & Rotation Presets + Horizontal Flip */}
                 <div className="mt-5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    <p className="text-xs font-medium text-brand-quiet">
                       Preset potongan &amp; rotasi siluet tangan
                     </p>
                     <button
                       type="button"
                       onClick={() => setAbadFlipHorizontal((prev) => !prev)}
                       aria-pressed={abadFlipHorizontal}
-                      title="Balik siluet tangan secara horizontal (scaleX -1)"
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-extrabold transition-colors ${
+                      title="Balik siluet tangan secara horizontal"
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                         abadFlipHorizontal
-                          ? 'border-[#139BFA] bg-[#139BFA]/12 text-[#139BFA] dark:border-[#139BFA] dark:bg-[#139BFA]/20'
-                          : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200'
+                          ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                          : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                       }`}
                     >
                       <FlipHorizontal2 className="h-3.5 w-3.5" />
-                      <span>Balik H</span>
+                      <span>Balik horizontal</span>
                     </button>
                   </div>
 
@@ -2059,15 +2043,15 @@ export default function App() {
                           title={preset.description}
                           className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                              ? 'border-[#139BFA] bg-brand-surface'
+                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-extrabold text-neutral-950 dark:text-white">
+                            <div className="truncate text-xs font-medium text-brand-ink">
                               {preset.label}
                             </div>
-                            <div className="text-[11px] font-medium text-neutral-500 tabular-nums dark:text-neutral-400">
+                            <div className="text-[11px] font-normal text-brand-quiet tabular-nums">
                               Rotasi {preset.rotationLabel}
                             </div>
                           </div>
@@ -2078,9 +2062,9 @@ export default function App() {
                   </div>
 
                   {abadGuardrails.croppedPresetsBlockedByPhotoMask && (
-                    <p className="mt-1.5 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                      Pedoman Bab 3.16: Masking foto di dalam tangan (H2) hanya diizinkan pada{' '}
-                      <strong>Siluet Utuh (0°)</strong> tanpa potongan.
+                    <p className="mt-1.5 text-[11px] font-normal text-brand-quiet">
+                      Foto pada template H2 mengikuti bentuk{' '}
+                      <strong>siluet utuh (0°)</strong>.
                     </p>
                   )}
                 </div>
@@ -2088,11 +2072,11 @@ export default function App() {
                 {/* Official Grid Scale Proportions & Focal Placement */}
                 <div className="mt-5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    <p className="text-xs font-medium text-brand-quiet">
                       Proporsi skala resmi (
                       {activeAbadSize.formatCategory === 'horizontal' ? 'lebar' : 'tinggi'} kanvas)
                     </p>
-                    <span className="text-[11px] font-extrabold text-neutral-700 tabular-nums dark:text-neutral-300">
+                    <span className="text-[11px] font-medium text-brand-ink tabular-nums">
                       {abadGuardrails.effectiveScale}
                     </span>
                   </div>
@@ -2104,10 +2088,10 @@ export default function App() {
                           key={scaleId}
                           type="button"
                           onClick={() => setAbadHandScale(scaleId)}
-                          className={`min-w-[3.25rem] flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-extrabold tabular-nums transition-colors ${
+                          className={`min-w-[3.25rem] flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors ${
                             selected
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 text-neutral-950 dark:border-[#139BFA] dark:bg-[#139BFA]/15 dark:text-white'
-                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300'
+                              ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                              : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                           }`}
                         >
                           {scaleId}
@@ -2120,7 +2104,7 @@ export default function App() {
                 {abadGuardrails.effectivePreset === 'full' &&
                   abadGuardrails.allowedPlacements.length > 1 && (
                     <div className="mt-4">
-                      <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                      <p className="text-xs font-medium text-brand-quiet">
                         Titik fokus penempatan
                       </p>
                       <div className="mt-2 grid grid-cols-3 gap-1.5">
@@ -2131,10 +2115,10 @@ export default function App() {
                               key={placeId}
                               type="button"
                               onClick={() => setAbadHandPlacement(placeId)}
-                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
+                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                                 selected
-                                  ? 'border-[#139BFA] bg-[#139BFA]/8 text-neutral-950 dark:border-[#139BFA] dark:bg-[#139BFA]/15 dark:text-white'
-                                  : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300'
+                                  ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                                  : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                               }`}
                             >
                               {ABAD_PLACEMENT_LABELS[placeId]}
@@ -2150,40 +2134,42 @@ export default function App() {
                   {abadGuardrails.canEnableResonance ? (
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                        <p className="text-xs font-medium text-brand-quiet">
                           Grafis resonansi (5 cincin konsentris)
                         </p>
-                        <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">
+                        <span className="text-[11px] font-normal text-brand-quiet">
                           0.5–1 pt · warna aksen
                         </span>
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
+                          aria-pressed={abadGuardrails.effectiveResonance}
                           onClick={() => setAbadResonance(true)}
-                          className={`rounded-lg border px-2.5 py-2 text-xs font-extrabold transition-colors ${
+                          className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                             abadGuardrails.effectiveResonance
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 text-neutral-950 dark:border-[#139BFA] dark:bg-[#139BFA]/15 dark:text-white'
-                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300'
+                              ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                              : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                           }`}
                         >
                           Aktif (5 cincin)
                         </button>
                         <button
                           type="button"
+                          aria-pressed={!abadGuardrails.effectiveResonance}
                           onClick={() => setAbadResonance(false)}
-                          className={`rounded-lg border px-2.5 py-2 text-xs font-extrabold transition-colors ${
+                          className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                             !abadGuardrails.effectiveResonance
-                              ? 'border-[#139BFA] bg-[#139BFA]/8 text-neutral-950 dark:border-[#139BFA] dark:bg-[#139BFA]/15 dark:text-white'
-                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300'
+                              ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                              : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                           }`}
                         >
-                          Mati
+                          Nonaktif
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
+                    <div className="rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-quiet">
                       <strong>Grafis resonansi dinonaktifkan otomatis</strong> (Bab 3.16): cincin
                       resonansi tidak ditampilkan pada{' '}
                       {abadGuardrails.resonanceDisabledReason === 'photo-bg'
@@ -2197,11 +2183,11 @@ export default function App() {
 
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                        Bahasa logo &amp; teks (sinkron atomik)
+                      <p className="text-xs font-medium text-brand-quiet">
+                        Bahasa logo dan teks
                       </p>
                       {isLocalizing && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#139BFA]">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-ink">
                           <Loader2 className="h-3 w-3 animate-spin" />
                           <span>Menerjemahkan…</span>
                         </span>
@@ -2216,10 +2202,10 @@ export default function App() {
                             type="button"
                             disabled={isLocalizing}
                             onClick={() => void handleAtomicLanguageSwitch(lang.id)}
-                            className={`rounded-lg border px-2.5 py-2 text-xs font-extrabold transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                            className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
                               selected
-                                ? 'border-[#139BFA] bg-[#139BFA]/8 text-neutral-950 dark:border-[#139BFA] dark:bg-[#139BFA]/15 dark:text-white'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300'
+                                ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                                : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
                             }`}
                           >
                             {lang.id === 'id' ? 'Indonesia (ID)' : 'English (EN)'}
@@ -2227,9 +2213,9 @@ export default function App() {
                         );
                       })}
                     </div>
-                    <p className="mt-1.5 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                      Mengganti <strong>ID ↔ EN</strong> menerjemahkan judul, sub-judul, &amp;
-                      caption sekaligus menukar SVG logo resmi agar bahasa tidak pernah tercampur.
+                    <p className="mt-1.5 text-[11px] font-normal text-brand-quiet">
+                      Pilihan bahasa berlaku untuk judul, subjudul, isi,
+                      keterangan media sosial, dan logo.
                     </p>
                   </div>
                 </div>
@@ -2237,20 +2223,20 @@ export default function App() {
             )}
 
             {/* Step 2: Unggah foto */}
-            <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
-              <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
+            <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
+              <h2 className="text-base font-bold tracking-tight text-brand-ink">
                 2. Unggah foto
               </h2>
 
               {/* Pre-upload Google privacy notice & official photography guidance */}
               {family === 'saya-jakarta' ? (
                 <>
-                  <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
+                  <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
                     Pada mode <strong>Potong orang</strong> atau <strong>Potong benda</strong>, foto
                     yang Anda unggah dikirim ke layanan Google untuk pemotongan latar otomatis. Foto
                     hanya diproses di memori peramban dan tidak pernah disimpan di server.
                   </p>
-                  <p className="mt-2 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                  <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {treatment === 'A'
                       ? 'Panduan foto manusia: gunakan ekspresi atau aktivitas natural dengan ruang di atas kepala agar efek pop-out di atas lingkaran tampak tiga dimensi.'
                       : treatment === 'B'
@@ -2260,32 +2246,27 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
-                    Pada template <strong>H1 (Foto di depan tangan)</strong>, foto dikirim ke
+                  <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
+                    Pada template <strong>H1 (foto di depan tangan)</strong>, foto dikirim ke
                     layanan Google untuk pemotongan latar otomatis. Foto hanya diproses di memori
                     peramban dan tidak pernah disimpan di server.
                   </p>
-                  <p className="mt-2 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                  <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {abadTemplateId === 'H1'
-                      ? 'Subjek tampil di depan siluet tangan 5 jari (dengan efek pop-out pada Siluet Utuh 0°, atau berdiri utuh tanpa masking saat memakai preset tangan terpotong).'
+                      ? 'Subjek tampil di depan siluet tangan 5 jari (dengan efek pop-out pada siluet utuh 0°, atau berdiri utuh tanpa masking saat memakai preset tangan terpotong).'
                       : abadTemplateId === 'H2'
-                        ? 'Foto penuh mengisi dan terpotong mengikuti Siluet Utuh 5 jari (0°).'
+                        ? 'Foto penuh mengisi dan terpotong mengikuti siluet utuh 5 jari (0°).'
                         : 'Foto penuh mengisi latar kanvas di bawah siluet tangan solid 100%.'}
                   </p>
                 </>
               )}
 
-              {/* Preset campaign photo gallery */}
-              <div className="mt-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                    Galeri foto prasetel kampanye
-                  </p>
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    Contoh resmi siap pakai
-                  </span>
-                </div>
-
+              <PhotoSourceTabs
+                key={`${family}-${photoPickerVersion}`}
+                aspectRatio={photoAspectRatio(currentCanvasWidth, currentCanvasHeight)}
+                logoCorner={logoCorner}
+                onPhoto={(file, signal) => processUploadedFile(file, undefined, signal)}
+              >
                 <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {PRESET_PHOTOS.map((preset) => {
                     const isSelected = selectedPresetId === preset.id;
@@ -2300,15 +2281,15 @@ export default function App() {
                         onClick={() => void handleSelectPreset(preset)}
                         className={`group flex flex-col items-stretch overflow-hidden rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA] ${
                           isSelected
-                            ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                            : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                            ? 'border-[#139BFA] bg-brand-surface'
+                            : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                         }`}
                       >
-                        <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-neutral-200 dark:bg-neutral-800">
+                        <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-brand-surface">
                           {hasThumbFailed ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-neutral-100 to-neutral-200 p-2 text-center dark:from-neutral-800 dark:to-neutral-900">
-                              <ImagePlus className="h-5 w-5 text-neutral-500 dark:text-neutral-400" />
-                              <span className="text-[11px] font-medium text-neutral-700 dark:text-neutral-300">
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-brand-surface p-2 text-center">
+                              <ImagePlus className="h-5 w-5 text-brand-quiet" />
+                              <span className="text-[11px] font-medium text-brand-ink">
                                 {preset.title}
                               </span>
                             </div>
@@ -2325,18 +2306,18 @@ export default function App() {
                           )}
 
                           {isLoadingThis && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                              <Loader2 className="h-5 w-5 animate-spin text-white" />
+                            <div className="absolute inset-0 flex items-center justify-center bg-brand-inverse">
+                              <Loader2 className="h-5 w-5 animate-spin text-brand-inverse" />
                             </div>
                           )}
                         </div>
 
                         <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-extrabold leading-snug text-neutral-950 dark:text-white">
+                            <div className="truncate text-xs font-medium leading-snug text-brand-ink">
                               {preset.title}
                             </div>
-                            <div className="truncate text-[11px] font-medium leading-tight text-neutral-500 dark:text-neutral-400">
+                            <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">
                               {preset.category}
                             </div>
                           </div>
@@ -2348,15 +2329,15 @@ export default function App() {
                     );
                   })}
                 </div>
-              </div>
+              </PhotoSourceTabs>
 
               {/* Divider between preset gallery and device upload */}
               <div className="mt-4 flex items-center gap-3">
-                <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-                <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                  atau unggah dari perangkat
+                <div className="flex-1 border-t border-brand-line" />
+                <span className="text-[11px] font-normal text-brand-quiet">
+                  Atau unggah dari perangkat
                 </span>
-                <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                <div className="flex-1 border-t border-brand-line" />
               </div>
 
               {/* Upload dropzone / button */}
@@ -2370,17 +2351,17 @@ export default function App() {
                   onDrop={handlePhotoDrop}
                   className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-4 text-center transition-colors ${
                     isDraggingFile
-                      ? 'border-[#139BFA] bg-[#139BFA]/10'
-                      : 'border-neutral-300 bg-neutral-50 hover:border-[#139BFA] hover:bg-[#139BFA]/5 dark:border-neutral-700 dark:bg-neutral-900/40 dark:hover:border-[#139BFA]'
+                      ? 'border-[#139BFA] bg-brand-surface'
+                      : 'border-brand-line bg-brand-surface hover:border-[#139BFA] hover:underline'
                   }`}
                 >
-                  <Upload className="h-5 w-5 text-neutral-500 dark:text-neutral-400" />
-                  <span className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                  <Upload className="h-5 w-5 text-brand-quiet" />
+                  <span className="text-xs font-medium text-brand-ink">
                     {originalUrl && !selectedPresetId
                       ? 'Ganti foto perangkat'
                       : 'Pilih atau seret foto ke sini'}
                   </span>
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                  <span className="text-[11px] font-normal text-brand-quiet">
                     JPG, PNG, atau WebP · disarankan sisi terpendek ≥ 1000 px
                   </span>
                   <input
@@ -2393,27 +2374,26 @@ export default function App() {
               </div>
 
               {/* Rights confirmation checkbox */}
-              <label className="mt-3.5 flex items-start gap-2.5 text-xs font-medium text-neutral-800 dark:text-neutral-200">
+              {!isGeneratedPhoto && <label className="mt-3.5 flex items-start gap-2.5 text-xs font-medium text-brand-ink">
                 <input
                   type="checkbox"
                   checked={rightsConfirmed}
                   onChange={(e) => setRightsConfirmed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-neutral-300 accent-[#139BFA]"
+                  className="mt-0.5 h-4 w-4 rounded border-brand-line accent-[#139BFA]"
                 />
                 <span>
                   {selectedPresetId
                     ? 'Saya menggunakan foto contoh resmi kampanye ini sesuai ketentuan.'
                     : 'Saya berhak menggunakan foto ini.'}
                 </span>
-              </label>
+              </label>}
 
               {/* Low-res warning */}
               {lowResWarning !== null && (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#F8CC00] bg-brand-surface p-3 text-xs text-brand-ink">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    Resolusi foto rendah (sisi terpendek {lowResWarning} px, di bawah 1000 px). Hasil
-                    unduhan 2x dapat terlihat kurang tajam.
+                    Resolusi foto rendah (sisi terpendek {lowResWarning} px, di bawah 1000 px). Foto dapat terlihat kurang tajam pada ukuran ekspor.
                   </span>
                 </div>
               )}
@@ -2425,10 +2405,10 @@ export default function App() {
                     <>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <p className="mb-1 text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+                          <p className="mb-1 text-[11px] font-normal text-brand-quiet">
                             Asli
                           </p>
-                          <div className="aspect-square overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
+                          <div className="aspect-square overflow-hidden rounded-lg border border-brand-line bg-brand-surface">
                             <img
                               src={originalUrl}
                               alt="Foto asli"
@@ -2438,14 +2418,14 @@ export default function App() {
                         </div>
 
                         <div>
-                          <p className="mb-1 text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+                          <p className="mb-1 text-[11px] font-normal text-brand-quiet">
                             Hasil potong
                           </p>
-                          <div className="checkerboard-bg relative aspect-square overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+                          <div className="bg-brand-surface relative aspect-square overflow-hidden rounded-lg border border-brand-line">
                             {isProcessingCutout ? (
                               <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-center">
                                 <Loader2 className="h-5 w-5 animate-spin text-[#139BFA]" />
-                                <span className="text-[11px] font-medium text-neutral-700 dark:text-neutral-200">
+                                <span className="text-[11px] font-medium text-brand-ink">
                                   Memotong latar…
                                 </span>
                               </div>
@@ -2456,7 +2436,7 @@ export default function App() {
                                 className="h-full w-full object-contain"
                               />
                             ) : (
-                              <div className="flex h-full items-center justify-center p-2 text-center text-[11px] text-neutral-500">
+                              <div className="flex h-full items-center justify-center p-2 text-center text-[11px] text-brand-quiet">
                                 Belum dipotong
                               </div>
                             )}
@@ -2465,7 +2445,7 @@ export default function App() {
                       </div>
 
                       {cutoutNotice && (
-                        <p className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+                        <p className="text-[11px] font-normal text-brand-quiet">
                           {cutoutNotice}
                           {cutoutSource === 'gemini'
                             ? ' (Gemini)'
@@ -2480,7 +2460,7 @@ export default function App() {
                           type="button"
                           onClick={handleDeviceRedo}
                           disabled={isProcessingCutout}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-medium text-neutral-900 transition-colors hover:bg-neutral-100 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:opacity-50 whitespace-nowrap shrink-0"
                         >
                           <Cpu className="h-3.5 w-3.5" />
                           <span>Potong di perangkat</span>
@@ -2489,7 +2469,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleRemovePhoto}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 whitespace-nowrap shrink-0 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-2 text-xs font-medium text-brand-quiet transition-colors hover:underline whitespace-nowrap shrink-0"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>Hapus foto</span>
@@ -2497,8 +2477,8 @@ export default function App() {
                       </div>
                     </>
                   ) : (
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
-                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface p-3">
+                      <span className="text-xs font-medium text-brand-ink">
                         {family === '5-abad'
                           ? abadTemplateId === 'H2'
                             ? 'Foto penuh digunakan langsung di dalam siluet tangan.'
@@ -2508,7 +2488,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleRemovePhoto}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Hapus</span>
@@ -2518,7 +2498,7 @@ export default function App() {
 
                   {/* Multimodal Vision Contrast & Clutter Analyzer Card */}
                   {isAnalyzingPhoto && (
-                    <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-300">
+                    <div className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink">
                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#139BFA]" />
                       <span>
                         Menganalisis luminansi &amp; keramaian sudut logo dengan Gemini Vision…
@@ -2530,21 +2510,21 @@ export default function App() {
                     <div
                       className={`rounded-lg border p-3 text-xs ${
                         photoAnalysis.isTooBusy
-                          ? 'border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/35 dark:text-amber-100'
-                          : 'border-[#05D1A8]/40 bg-[#05D1A8]/10 text-neutral-900 dark:border-[#05D1A8]/35 dark:bg-[#05D1A8]/12 dark:text-neutral-100'
+                          ? 'border-[#F8CC00] bg-brand-surface text-brand-ink'
+                          : 'border-[#05D1A8] bg-brand-surface text-brand-ink'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-extrabold">
+                        <div className="flex items-center gap-1.5 font-medium">
                           <Eye className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {photoAnalysis.recommendedLogoVariant === 'white'
-                              ? `Logo Putih Otomatis (logo-5abad-${abadLogoLang === 'en' ? 'en-' : ''}white.svg)`
-                              : `Logo Berwarna Otomatis (logo-5abad-${abadLogoLang === 'en' ? 'en-' : ''}color.svg)`}
+                              ? `Logo putih otomatis (logo-5abad-${abadLogoLang === 'en' ? 'en-' : ''}white.svg)`
+                              : `Logo berwarna otomatis (logo-5abad-${abadLogoLang === 'en' ? 'en-' : ''}color.svg)`}
                           </span>
                         </div>
-                        <span className="rounded border border-current/25 px-1.5 py-0.5 text-[10px] font-extrabold uppercase">
-                          {photoAnalysis.isTooBusy ? 'Area Ramai' : 'Kontras Bersih'}
+                        <span className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium">
+                          {photoAnalysis.isTooBusy ? 'Area ramai' : 'Kontras bersih'}
                         </span>
                       </div>
 
@@ -2559,9 +2539,9 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleApplyHandMaskRecommendation}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#0C121D] px-2.5 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:bg-neutral-800 dark:bg-white dark:text-[#0C121D] dark:hover:bg-neutral-200"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-brand-inverse px-2.5 py-1.5 text-[11px] font-medium text-brand-inverse transition-colors hover:underline"
                           >
-                            <span>Gunakan Masking Siluet Tangan (H2)</span>
+                            <span>Gunakan siluet tangan (H2)</span>
                           </button>
                         </div>
                       )}
@@ -2569,7 +2549,7 @@ export default function App() {
                   )}
 
                   {!isAnalyzingPhoto && photoAnalysisError && (
-                    <p className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <p className="text-[11px] font-normal text-brand-quiet">
                       Catatan analisis kontras: {photoAnalysisError}
                     </p>
                   )}
@@ -2578,13 +2558,13 @@ export default function App() {
 
               {/* Optional Institution Logo (only for Saya … Jakarta family) */}
               {family === 'saya-jakarta' && (
-                <div className="mt-5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                <div className="mt-5 border-t border-brand-line pt-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                      <p className="text-xs font-medium text-brand-ink">
                         Logo instansi (opsional)
                       </p>
-                      <p className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                      <p className="text-[11px] font-normal text-brand-quiet">
                         Ditampilkan di sebelah kanan lambang Jaya Raya dengan tinggi sejajar.
                       </p>
                     </div>
@@ -2594,19 +2574,19 @@ export default function App() {
                         <img
                           src={institutionPreviewUrl}
                           alt="Logo instansi"
-                          className="h-8 w-auto max-w-20 rounded border border-neutral-200 bg-white p-0.5 object-contain dark:border-neutral-700"
+                          className="h-8 w-auto max-w-20 rounded border border-brand-line bg-brand-surface p-0.5 object-contain"
                         />
                         <button
                           type="button"
                           onClick={handleRemoveInstitutionLogo}
-                          className="rounded-lg border border-neutral-200 p-1.5 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="rounded-lg border border-brand-line p-1.5 text-brand-quiet hover:underline"
                           aria-label="Hapus logo instansi"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ) : (
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-1.5 text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0">
                         <ImagePlus className="h-3.5 w-3.5" />
                         <span>Unggah logo</span>
                         <input
@@ -2623,9 +2603,9 @@ export default function App() {
             </section>
 
             {/* Step 3: Atur posisi & filter foto */}
-            <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
+            <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
+                <h2 className="text-base font-bold tracking-tight text-brand-ink">
                   3. Atur posisi & filter foto
                 </h2>
                 <button
@@ -2643,22 +2623,22 @@ export default function App() {
                     photoScalePct === 100 &&
                     photoFilter === 'normal'
                   }
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40 whitespace-nowrap shrink-0 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-brand-quiet hover:underline disabled:opacity-40 whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Reset</span>
                 </button>
               </div>
 
-              <p className="mt-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+              <p className="mt-1.5 text-xs font-normal text-brand-quiet">
                 Geser subjek langsung di kanvas pratinjau, atur skala, dan terapkan prasetel color
                 grading langsung pada foto sebelum dirender.
               </p>
 
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs font-medium">
-                  <span className="text-neutral-700 dark:text-neutral-300">Skala foto</span>
-                  <span className="font-extrabold text-neutral-950 tabular-nums dark:text-white">
+                  <span className="text-brand-ink">Skala foto</span>
+                  <span className="font-medium text-brand-ink tabular-nums">
                     {photoScalePct}%
                   </span>
                 </div>
@@ -2670,9 +2650,9 @@ export default function App() {
                   value={photoScalePct}
                   disabled={!originalImg}
                   onChange={(e) => setPhotoScalePct(Number(e.target.value))}
-                  className="mt-2 h-2 w-full appearance-none rounded-lg bg-neutral-200 accent-[#139BFA] disabled:opacity-40 dark:bg-neutral-800"
+                  className="mt-2 h-2 w-full rounded-lg accent-[#139BFA] disabled:opacity-40"
                 />
-                <div className="mt-1 flex justify-between text-[11px] font-medium text-neutral-500 tabular-nums dark:text-neutral-400">
+                <div className="mt-1 flex justify-between text-[11px] font-normal text-brand-quiet tabular-nums">
                   <span>50%</span>
                   <span>100%</span>
                   <span>200%</span>
@@ -2680,12 +2660,12 @@ export default function App() {
               </div>
 
               {/* Professional Photo Color Grading Presets */}
-              <div className="mt-5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <div className="mt-5 border-t border-brand-line pt-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                    Filter warna foto (Color grading)
+                  <span className="text-xs font-medium text-brand-ink">
+                    Filter warna foto
                   </span>
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                  <span className="text-[11px] font-normal text-brand-quiet">
                     {activePhotoFilter.label}
                     {photoFilter !== 'normal' ? ` · ${photoFilterIntensity}%` : ''}
                   </span>
@@ -2712,11 +2692,11 @@ export default function App() {
                         }}
                         className={`group flex flex-col items-stretch overflow-hidden rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA] ${
                           selected
-                            ? 'border-[#139BFA] bg-[#139BFA]/8 dark:border-[#139BFA] dark:bg-[#139BFA]/15'
-                            : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/50 dark:hover:border-neutral-700'
+                            ? 'border-[#139BFA] bg-brand-surface'
+                            : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                         }`}
                       >
-                        <div className="relative aspect-[16/10] w-full overflow-hidden rounded bg-neutral-200 dark:bg-neutral-800">
+                        <div className="relative aspect-[16/10] w-full overflow-hidden rounded bg-brand-surface">
                           {originalUrl ? (
                             <img
                               src={originalUrl}
@@ -2735,10 +2715,10 @@ export default function App() {
 
                         <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-extrabold leading-snug text-neutral-950 dark:text-white">
+                            <div className="truncate text-xs font-medium leading-snug text-brand-ink">
                               {preset.label}
                             </div>
-                            <div className="truncate text-[11px] font-medium leading-tight text-neutral-500 dark:text-neutral-400">
+                            <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">
                               {preset.subtitle}
                             </div>
                           </div>
@@ -2754,10 +2734,10 @@ export default function App() {
                 {photoFilter !== 'normal' && (
                   <div className="mt-3.5">
                     <div className="flex items-center justify-between text-xs font-medium">
-                      <span className="text-neutral-700 dark:text-neutral-300">
+                      <span className="text-brand-ink">
                         Intensitas filter
                       </span>
-                      <span className="font-extrabold text-neutral-950 tabular-nums dark:text-white">
+                      <span className="font-medium text-brand-ink tabular-nums">
                         {photoFilterIntensity}%
                       </span>
                     </div>
@@ -2769,7 +2749,7 @@ export default function App() {
                       value={photoFilterIntensity}
                       onChange={(e) => setPhotoFilterIntensity(Number(e.target.value))}
                       aria-label="Intensitas filter warna foto"
-                      className="mt-1.5 h-2 w-full appearance-none rounded-lg bg-neutral-200 accent-[#139BFA] dark:bg-neutral-800"
+                      className="mt-1.5 h-2 w-full rounded-lg accent-[#139BFA]"
                     />
                   </div>
                 )}
@@ -2778,55 +2758,53 @@ export default function App() {
 
             {/* Step 4: Family-specific text inputs */}
             {family === 'saya-jakarta' ? (
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
+              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
+                  <h2 className="text-base font-bold tracking-tight text-brand-ink">
                     4. Tulis kalimat
                   </h2>
                   <span
-                    className={`text-xs font-extrabold tabular-nums ${
+                    className={`text-xs font-medium tabular-nums ${
                       parsedCaption.isOverLimit
-                        ? 'text-[#FC482E]'
-                        : 'text-neutral-600 dark:text-neutral-300'
+                        ? 'text-brand-ink'
+                        : 'text-brand-quiet'
                     }`}
                   >
                     {parsedCaption.wordCount} / {WORD_LIMIT} kata
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-stretch overflow-hidden rounded-lg border border-neutral-300 bg-white focus-within:border-[#139BFA] focus-within:ring-2 focus-within:ring-[#139BFA]/20 dark:border-neutral-700 dark:bg-neutral-900">
-                  <span className="flex items-center border-r border-neutral-200 bg-neutral-100 px-3 text-sm font-extrabold text-neutral-900 select-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
+                <div className="mt-3 flex items-stretch overflow-hidden rounded-lg border border-brand-line bg-brand-surface focus-within:border-[#139BFA] focus-within:ring-2 focus-within:ring-[#139BFA]">
+                  <span className="flex items-center border-r border-brand-line bg-brand-surface px-3 text-sm font-bold text-brand-ink select-none">
                     Saya
                   </span>
                   <input
                     type="text"
                     value={middleCaption}
                     onChange={(e) => setMiddleCaption(e.target.value)}
-                    placeholder="tulis isi kalimat Anda..."
-                    className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-medium text-neutral-950 outline-none placeholder:text-neutral-400 dark:text-white dark:placeholder:text-neutral-500"
+                    onBlur={() => setMiddleCaption(parsedCaption.cleanedMiddle)}
+                    placeholder="Tulis isi kalimat Anda…"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm font-medium text-brand-ink outline-none placeholder:text-brand-quiet"
                   />
-                  <span className="flex items-center border-l border-neutral-200 bg-neutral-100 px-3 text-sm font-extrabold text-neutral-900 select-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-white">
+                  <span className="flex items-center border-l border-brand-line bg-brand-surface px-3 text-sm font-bold text-brand-ink select-none">
                     Jakarta.
                   </span>
                 </div>
 
-                <p className="mt-2 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                   Tuliskan refleksi personal, aksi keseharian, profesi, atau personifikasi layanan.
-                  Kata <strong>Saya</strong> dan <strong>Jakarta.</strong> otomatis memakai Plus
-                  Jakarta Sans ExtraBold, sedangkan isi cerita memakai Medium (penulisan{' '}
-                  <em>&ldquo;Lima Abad&rdquo;</em> otomatis disesuaikan menjadi{' '}
-                  <strong>5 Abad</strong>).
+                  Gunakan angka 5 untuk menyebut 5 Abad Jakarta.
                 </p>
 
-                {(middleGuardrailAudit.hadSpelledLimaAbad || middleGuardrailAudit.hadAllCaps) && (
-                  <div className="mt-2.5 rounded-lg border border-[#139BFA]/35 bg-[#139BFA]/8 px-3 py-2 text-[11px] font-medium text-neutral-800 dark:border-[#139BFA]/40 dark:bg-[#139BFA]/15 dark:text-neutral-200">
+                {middleGuardrailAudit.wasModified && (
+                  <div className="mt-2.5 rounded-lg border border-[#139BFA] bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-ink">
                     Penyesuaian pedoman otomatis pada kanvas:{' '}
-                    <strong className="font-extrabold">{parsedCaption.fullText}</strong>
+                    <strong className="font-bold">{parsedCaption.fullText}</strong>
                   </div>
                 )}
 
                 {parsedCaption.isOverLimit && (
-                  <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#FC482E]/40 bg-[#FC482E]/10 p-2.5 text-xs font-medium text-[#FC482E]">
+                  <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#FC482E] bg-brand-surface p-2.5 text-xs font-normal text-brand-ink">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       {activeLayout.blockDownloadOverLimit
@@ -2841,7 +2819,7 @@ export default function App() {
                     type="button"
                     onClick={handleSuggest}
                     disabled={isSuggesting || parsedCaption.isEmpty}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#0C121D] px-3.5 py-2 text-xs font-extrabold text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap shrink-0 dark:bg-white dark:text-[#0C121D] dark:hover:bg-neutral-200"
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-3.5 py-2 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     {isSuggesting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2851,13 +2829,13 @@ export default function App() {
                     <span>Sarankan</span>
                   </button>
 
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    3 alternatif Bahasa Indonesia ≤ 10 kata
+                  <span className="text-[11px] font-normal text-brand-quiet">
+                    3 saran dalam bahasa Indonesia, maksimal 10 kata
                   </span>
                 </div>
 
                 {suggestError && (
-                  <p className="mt-2 text-xs font-medium text-[#FC482E]">{suggestError}</p>
+                  <p className="mt-2 text-xs font-normal text-brand-ink">{suggestError}</p>
                 )}
 
                 {suggestions.length > 0 && (
@@ -2867,7 +2845,7 @@ export default function App() {
                         key={`${item}-${idx}`}
                         type="button"
                         onClick={() => setMiddleCaption(extractMiddleFromFullCaption(item))}
-                        className="block w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-900 transition-colors hover:border-[#139BFA] hover:bg-[#139BFA]/5 dark:border-neutral-700 dark:bg-neutral-900/60 dark:text-neutral-100 dark:hover:border-[#139BFA]"
+                        className="block w-full rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-left text-xs font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline"
                       >
                         {item}
                       </button>
@@ -2876,29 +2854,29 @@ export default function App() {
                 )}
               </section>
             ) : (
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#111927]">
+              <section className="rounded-xl border border-brand-line bg-brand-surface p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
-                    4. Tulis kalimat &amp; narasi 5 Abad
+                  <h2 className="text-base font-bold tracking-tight text-brand-ink">
+                    4. Tulis narasi 5 Abad
                   </h2>
-                  <span className="rounded border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-extrabold uppercase text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-                    {abadLogoLang === 'en' ? 'EN · English' : 'ID · Indonesia'}
+                  <span className="rounded border border-brand-line bg-brand-surface px-2 py-0.5 text-[11px] font-medium text-brand-ink">
+                    {abadLogoLang === 'en' ? 'English' : 'Indonesia'}
                   </span>
                 </div>
 
-                {/* 5-Era Narrative & Tone Engine */}
-                <div className="mt-3.5 rounded-xl border border-[#139BFA]/30 bg-[#139BFA]/6 p-3.5 dark:border-[#139BFA]/35 dark:bg-[#139BFA]/12">
+                {/* Story across 5 eras */}
+                <div className="mt-3.5 rounded-xl border border-[#139BFA] bg-brand-surface p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-neutral-950 dark:text-white">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-brand-ink">
                       <Sparkles className="h-3.5 w-3.5 text-[#139BFA]" />
                       <span>
                         {abadLogoLang === 'en'
-                          ? '5-Era Narrative & Tone Engine'
-                          : 'Mesin Narasi & Karakter 5 Abad'}
+                          ? 'Story across 5 eras'
+                          : 'Narasi 5 Abad'}
                       </span>
                     </div>
-                    <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-300">
-                      Sentence Case · 5 {abadLogoLang === 'en' ? 'Centuries' : 'Abad'}
+                    <span className="text-[11px] font-normal text-brand-quiet">
+                      Sentence case · 5 {abadLogoLang === 'en' ? 'Centuries' : 'Abad'}
                     </span>
                   </div>
 
@@ -2906,7 +2884,7 @@ export default function App() {
                   <div className="mt-2.5">
                     <label
                       htmlFor="abad-narrative-topic"
-                      className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200"
+                      className="text-[11px] font-medium text-brand-ink"
                     >
                       {abadLogoLang === 'en'
                         ? 'Story topic or community moment'
@@ -2919,19 +2897,19 @@ export default function App() {
                       onChange={(e) => setNarrativeTopic(e.target.value)}
                       placeholder={
                         abadLogoLang === 'en'
-                          ? 'e.g., Culinary heritage in Glodok, MRT night transit, coastal resilience...'
+                          ? 'For example, culinary heritage in Glodok, MRT night transit, coastal resilience...'
                           : 'Mis. kuliner legendaris Glodok, mobilitas MRT, festival ruang publik...'
                       }
-                      className="mt-1 block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-medium text-neutral-950 outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA]/20 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
                     />
                   </div>
 
-                  {/* 3 Official Visual Characters: Festive, Adaptif, Kontemporer */}
+                  {/* 3 Visual characters: Festive, Adaptif, Kontemporer */}
                   <div className="mt-3">
-                    <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
+                    <span className="text-[11px] font-medium text-brand-ink">
                       {abadLogoLang === 'en'
-                        ? 'Official Visual Character'
-                        : 'Karakter Visual Resmi'}
+                        ? 'Visual character'
+                        : 'Karakter visual'}
                     </span>
                     <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                       {ABAD_VISUAL_CHARACTERS.map((charItem) => {
@@ -2948,14 +2926,14 @@ export default function App() {
                             }
                             className={`rounded-lg border px-2 py-2 text-left transition-colors ${
                               selected
-                                ? 'border-[#139BFA] bg-white text-neutral-950 shadow-2xs dark:border-[#139BFA] dark:bg-neutral-900 dark:text-white'
-                                : 'border-neutral-200/90 bg-white/60 text-neutral-700 hover:bg-white dark:border-neutral-700/80 dark:bg-neutral-900/50 dark:text-neutral-300 dark:hover:bg-neutral-900'
+                                ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                                : 'border-brand-line bg-brand-surface text-brand-ink hover:underline'
                             }`}
                           >
-                            <div className="truncate text-xs font-extrabold">
+                            <div className="truncate text-xs font-medium">
                               {abadLogoLang === 'en' ? charItem.labelEn : charItem.labelId}
                             </div>
-                            <div className="mt-0.5 line-clamp-2 text-[10px] font-medium leading-tight text-neutral-500 dark:text-neutral-400">
+                            <div className="mt-0.5 line-clamp-2 text-[10px] font-normal leading-tight text-brand-quiet">
                               {abadLogoLang === 'en'
                                 ? charItem.descriptionEn
                                 : charItem.descriptionId}
@@ -2970,17 +2948,17 @@ export default function App() {
                   <div className="mt-3">
                     <label
                       htmlFor="abad-century-era"
-                      className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200"
+                      className="text-[11px] font-medium text-brand-ink"
                     >
                       {abadLogoLang === 'en'
-                        ? '5-Century Historical Timeline (optional)'
-                        : 'Jangkar Linimasa Sejarah 5 Abad (opsional)'}
+                        ? 'Historical era (optional)'
+                        : 'Periode sejarah 5 Abad (opsional)'}
                     </label>
                     <select
                       id="abad-century-era"
                       value={centuryEra}
                       onChange={(e) => setCenturyEra(e.target.value as AbadCenturyEraId)}
-                      className="mt-1 block w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-bold text-neutral-900 outline-none focus:border-[#139BFA] dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                      className="mt-1 block w-full rounded-lg border border-brand-line bg-brand-surface px-2.5 py-2 text-xs font-medium text-brand-ink outline-none focus:border-[#139BFA]"
                     >
                       {ABAD_CENTURY_ERAS.map((era) => (
                         <option key={era.id || 'all-eras'} value={era.id}>
@@ -2997,7 +2975,7 @@ export default function App() {
                       type="button"
                       onClick={() => void handleGenerateNarrativeCopy()}
                       disabled={isGeneratingCopy || isLocalizing}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#0C121D] px-3.5 py-2 text-xs font-extrabold text-white transition-colors hover:bg-neutral-800 disabled:cursor-wait disabled:opacity-55 dark:bg-[#139BFA] dark:text-white dark:hover:bg-[#0e86dc]"
+                      className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-3.5 py-2 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-wait disabled:opacity-55"
                     >
                       {isGeneratingCopy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3010,14 +2988,14 @@ export default function App() {
                             ? 'Generating copy…'
                             : 'Menyusun narasi…'
                           : abadLogoLang === 'en'
-                            ? 'Generate Headline & Caption'
-                            : 'Buat Judul, Sub-judul & Caption'}
+                            ? 'Generate headline and caption'
+                            : 'Buat judul, subjudul, dan keterangan'}
                       </span>
                     </button>
                   </div>
 
                   {generateCopyError && (
-                    <p className="mt-2 text-xs font-medium text-[#FC482E]">{generateCopyError}</p>
+                    <p className="mt-2 text-xs font-normal text-brand-ink">{generateCopyError}</p>
                   )}
                 </div>
 
@@ -3026,12 +3004,12 @@ export default function App() {
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="abad-judul"
-                      className="text-xs font-extrabold text-neutral-900 dark:text-white"
+                      className="text-xs font-medium text-brand-ink"
                     >
-                      Judul (Bold 700)
+                      Judul (tebal 700)
                     </label>
-                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                      {activeAbadTemplate.headlineRequired ? 'Wajib pada H3' : '3–6 kata · Sentence Case'}
+                    <span className="text-[11px] font-normal text-brand-quiet">
+                      {activeAbadTemplate.headlineRequired ? 'Wajib pada H3' : '3–6 kata · sentence case'}
                     </span>
                   </div>
                   <textarea
@@ -3039,21 +3017,22 @@ export default function App() {
                     rows={2}
                     value={abadHeadline}
                     onChange={(e) => setAbadHeadline(e.target.value)}
+                    onBlur={() => setAbadHeadline(abadHeadlineAudit.sanitized)}
                     placeholder="Tulis judul dalam sentence case (maksimal 3 baris)..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-950 outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA]/20 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-bold text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
                   />
                 </div>
 
-                {/* Sub-judul (Medium 500) */}
+                {/* Subjudul (medium 500) */}
                 <div className="mt-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="abad-subjudul"
-                      className="text-xs font-extrabold text-neutral-900 dark:text-white"
+                      className="text-xs font-medium text-brand-ink"
                     >
-                      Sub-judul (Medium 500)
+                      Subjudul (medium 500)
                     </label>
-                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <span className="text-[11px] font-normal text-brand-quiet">
                       Opsional · 8–14 kata
                     </span>
                   </div>
@@ -3062,8 +3041,9 @@ export default function App() {
                     rows={2}
                     value={abadSubheadline}
                     onChange={(e) => setAbadSubheadline(e.target.value)}
+                    onBlur={() => setAbadSubheadline(abadSubheadlineAudit.sanitized)}
                     placeholder="Tulis sub-judul..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-950 outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA]/20 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-medium text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
                   />
                 </div>
 
@@ -3072,11 +3052,11 @@ export default function App() {
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="abad-bodycopy"
-                      className="text-xs font-extrabold text-neutral-900 dark:text-white"
+                      className="text-xs font-medium text-brand-ink"
                     >
-                      Teks isi (Regular 400)
+                      Teks isi (reguler 400)
                     </label>
-                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <span className="text-[11px] font-normal text-brand-quiet">
                       Opsional
                     </span>
                   </div>
@@ -3085,33 +3065,22 @@ export default function App() {
                     rows={2}
                     value={abadBodyCopy}
                     onChange={(e) => setAbadBodyCopy(e.target.value)}
+                    onBlur={() => setAbadBodyCopy(abadBodyAudit.sanitized)}
                     placeholder="Tulis teks isi pendamping..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-normal text-neutral-950 outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA]/20 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-sm font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
                   />
                 </div>
 
                 {/* Social Media Post Caption + Official Hashtags */}
-                <div className="mt-4 border-t border-neutral-200 pt-3.5 dark:border-neutral-800">
+                <div className="mt-4 border-t border-brand-line pt-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="abad-social-caption"
-                      className="text-xs font-extrabold text-neutral-900 dark:text-white"
+                      className="text-xs font-medium text-brand-ink"
                     >
-                      Caption unggahan media sosial
+                      Keterangan media sosial
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopySocialCaption()}
-                      disabled={!abadSocialCaption.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-50 px-2.5 py-1 text-[11px] font-extrabold text-neutral-800 transition-colors hover:border-[#139BFA] hover:text-[#139BFA] disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                    >
-                      {copiedCaption ? (
-                        <Check className="h-3 w-3 text-[#05D1A8]" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      <span>{copiedCaption ? 'Tersalin' : 'Salin Caption'}</span>
-                    </button>
+                    <CopyCaptionButton caption={abadSocialCaption} />
                   </div>
 
                   <textarea
@@ -3119,54 +3088,42 @@ export default function App() {
                     rows={4}
                     value={abadSocialCaption}
                     onChange={(e) => setAbadSocialCaption(e.target.value)}
-                    placeholder="Caption multi-paragraf lengkap dengan tagar resmi..."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs leading-relaxed font-normal text-neutral-950 outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA]/20 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+                    onBlur={() => setAbadSocialCaption(brandSentenceCase(abadSocialCaption))}
+                    placeholder="Tulis keterangan dan tagar resmi…"
+                    className="mt-1.5 block w-full resize-y rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs leading-relaxed font-normal text-brand-ink outline-none focus:border-[#139BFA] focus:ring-2 focus:ring-[#139BFA] placeholder:text-brand-quiet"
                   />
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#139BFA]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-brand-ink">
                     {OFFICIAL_CAMPAIGN_HASHTAGS.map((tag) => (
                       <span key={tag}>{tag}</span>
                     ))}
                   </div>
                 </div>
 
-                <p className="mt-2.5 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
-                  Memakai <strong>Familjen Grotesk</strong> rata kiri dalam <em>sentence case</em>{' '}
-                  (Bold 700 untuk Judul dengan <em>leading</em> terkunci 1.0, Medium 500 untuk
-                  Sub-judul, Regular 400 untuk Teks isi). Huruf kapital semua, huruf kecil semua,
-                  dan ejaan <em>&ldquo;Lima Abad&rdquo;</em> / <em>&ldquo;Five Centuries&rdquo;</em>{' '}
-                  dinormalisasi otomatis ke angka <strong>5</strong>.
+                <p className="mt-2.5 text-[11px] leading-relaxed text-brand-quiet">
+                  Gunakan huruf kapital di awal kalimat dan pada nama diri. Tulis nama kampanye
+                  sebagai <strong>5 Abad Jakarta</strong>.
                 </p>
 
-                {(abadHeadlineAudit.hadSpelledLimaAbad ||
-                  abadHeadlineAudit.hadAllCaps ||
-                  abadHeadlineAudit.hadAllLowercase ||
-                  abadSubheadlineAudit.hadSpelledLimaAbad ||
-                  abadSubheadlineAudit.hadAllCaps ||
-                  abadSubheadlineAudit.hadAllLowercase ||
-                  abadBodyAudit.hadSpelledLimaAbad ||
-                  abadBodyAudit.hadAllCaps ||
-                  abadBodyAudit.hadAllLowercase) && (
-                  <div className="mt-2.5 rounded-lg border border-[#139BFA]/35 bg-[#139BFA]/8 px-3 py-2 text-[11px] font-medium text-neutral-800 dark:border-[#139BFA]/40 dark:bg-[#139BFA]/15 dark:text-neutral-200">
+                {correctedCanvasCopy && (
+                  <div className="mt-2.5 rounded-lg border border-[#139BFA] bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-ink">
                     Pedoman tipografi diterapkan otomatis pada kanvas (<em>sentence case</em> &amp;
                     angka <strong>5</strong>):{' '}
-                    <strong className="font-extrabold">
-                      {abadHeadlineAudit.sanitized ||
-                        abadSubheadlineAudit.sanitized ||
-                        abadBodyAudit.sanitized}
+                    <strong className="font-bold">
+                      {correctedCanvasCopy}
                     </strong>
                   </div>
                 )}
 
                 {isAbadMissingRequiredHeadline && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#FC482E]/40 bg-[#FC482E]/10 p-2.5 text-xs font-medium text-[#FC482E]">
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#FC482E] bg-brand-surface p-2.5 text-xs font-normal text-brand-ink">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>Judul wajib diisi pada template H3 (Foto latar penuh).</span>
+                    <span>Judul wajib diisi pada template H3 (foto latar penuh).</span>
                   </div>
                 )}
 
                 {!abadFitResult.headlineFits && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs font-medium text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#F8CC00] bg-brand-surface p-2.5 text-xs font-normal text-brand-ink">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Judul masih melebihi 3 baris atau lebar kotak pada ukuran terkecil (
@@ -3176,7 +3133,7 @@ export default function App() {
                 )}
 
                 {!abadFitResult.subheadlineFits && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs font-medium text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#F8CC00] bg-brand-surface p-2.5 text-xs font-normal text-brand-ink">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Sub-judul melewati batas margin bawah {layoutGrid.margin} px. Persingkat
@@ -3186,7 +3143,7 @@ export default function App() {
                 )}
 
                 {!abadFitResult.bodyFits && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs font-medium text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#F8CC00] bg-brand-surface p-2.5 text-xs font-normal text-brand-ink">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Teks isi melewati batas margin bawah {layoutGrid.margin} px. Persingkat teks
@@ -3200,12 +3157,12 @@ export default function App() {
 
           {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
           <div className="lg:sticky lg:top-6">
-            <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 dark:border-neutral-800 dark:bg-[#111927]">
+            <div className="rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                  <span className="font-extrabold text-neutral-950 dark:text-white">
-                    Pratinjau Langsung
-                  </span>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-quiet">
+                  <h2 className="font-bold text-brand-ink">
+                    Pratinjau langsung
+                  </h2>
                   <span aria-hidden="true">·</span>
                   {family === '5-abad' ? (
                     <>
@@ -3216,11 +3173,11 @@ export default function App() {
                       <span aria-hidden="true">·</span>
                       <span>
                         {coBrandingSystem === 'sistem-02'
-                          ? `Sistem 02 (${coBrandingLockup === 'center' ? 'Tengah' : 'Kiri'})`
+                          ? `Sistem 02 (${coBrandingLockup === 'center' ? 'tengah' : 'kiri'})`
                           : 'Sistem 01'}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="uppercase">{abadLogoLang}</span>
+                      <span>{abadLogoLang === 'en' ? 'English' : 'Indonesia'}</span>
                     </>
                   ) : (
                     <>
@@ -3235,7 +3192,7 @@ export default function App() {
 
                 <div className="flex items-center gap-2.5">
                   {originalImg && (
-                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    <span className="text-[11px] font-normal text-brand-quiet">
                       Seret foto untuk geser
                     </span>
                   )}
@@ -3244,10 +3201,10 @@ export default function App() {
                     onClick={() => setShowLayoutGrid((prev) => !prev)}
                     aria-pressed={showLayoutGrid}
                     title={`Tampilkan grid tata letak ${layoutGrid.columnCount} kolom × ${layoutGrid.rowCount} baris, margin luar, dan zona aman logo 1X`}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       showLayoutGrid
-                        ? 'border-[#139BFA] bg-[#139BFA]/12 text-[#139BFA] dark:border-[#139BFA] dark:bg-[#139BFA]/20'
-                        : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700'
+                        ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                        : 'border-brand-line bg-brand-surface text-brand-ink hover:underline'
                     }`}
                   >
                     <Grid3x3 className="h-3.5 w-3.5" />
@@ -3263,14 +3220,14 @@ export default function App() {
                 photoAnalysis?.isTooBusy &&
                 !busyBannerDismissed &&
                 !(family === '5-abad' && abadTemplateId === 'H2') && (
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-lg border border-[#F8CC00] bg-brand-surface px-3 py-2.5 text-xs text-brand-ink">
                     <div className="flex min-w-0 flex-1 items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
                       <div className="min-w-0">
-                        <p className="font-extrabold">
+                        <p className="font-medium">
                           {abadLogoLang === 'en'
-                            ? 'Busy logo corner detected — Hand Silhouette Mask (H2) recommended'
-                            : 'Area sudut logo terdeteksi ramai — disarankan Masking Siluet Tangan (H2)'}
+                            ? 'A hand mask (H2) can help the logo stand out'
+                            : 'Gunakan siluet tangan (H2) agar logo lebih jelas'}
                         </p>
                         <p className="mt-0.5 text-[11px] leading-snug opacity-90">
                           {photoAnalysis.suggestion}
@@ -3282,15 +3239,15 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleApplyHandMaskRecommendation}
-                        className="rounded-md bg-[#0C121D] px-2.5 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:bg-neutral-800 dark:bg-white dark:text-[#0C121D] dark:hover:bg-neutral-200"
+                        className="rounded-md bg-brand-inverse px-2.5 py-1.5 text-[11px] font-medium text-brand-inverse transition-colors hover:underline"
                       >
-                        {abadLogoLang === 'en' ? 'Switch to H2 Mask' : 'Beralih ke H2'}
+                        {abadLogoLang === 'en' ? 'Use the H2 mask' : 'Beralih ke H2'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setBusyBannerDismissed(true)}
                         aria-label="Tutup saran tata letak H2"
-                        className="rounded-md p-1 text-amber-800 hover:bg-amber-200/60 dark:text-amber-200 dark:hover:bg-amber-900/50"
+                        className="rounded-md p-1 text-brand-ink hover:underline"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -3298,7 +3255,7 @@ export default function App() {
                   </div>
                 )}
 
-              <div className="flex items-center justify-center rounded-lg bg-neutral-100 p-3 dark:bg-neutral-900/80">
+              <div className="flex items-center justify-center rounded-lg bg-brand-surface p-3">
                 <div className="relative inline-flex max-w-full items-center justify-center">
                   <canvas
                     ref={previewCanvasRef}
@@ -3306,7 +3263,7 @@ export default function App() {
                     onPointerMove={handleCanvasPointerMove}
                     onPointerUp={handleCanvasPointerUp}
                     onPointerCancel={handleCanvasPointerUp}
-                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full touch-none rounded shadow-sm ${
+                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full touch-none rounded border border-brand-line ${
                       originalImg ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
                     }`}
                   />
@@ -3325,10 +3282,8 @@ export default function App() {
                           y={layoutGrid.innerY}
                           width={col.size}
                           height={layoutGrid.innerH}
-                          fill="#139BFA"
-                          fillOpacity={0.11}
+                          fill="none"
                           stroke="#139BFA"
-                          strokeOpacity={0.45}
                           strokeWidth={1.5}
                         />
                       ))}
@@ -3343,7 +3298,6 @@ export default function App() {
                           height={row.size}
                           fill="none"
                           stroke="#05D1A8"
-                          strokeOpacity={0.5}
                           strokeWidth={1.5}
                         />
                       ))}
@@ -3356,7 +3310,6 @@ export default function App() {
                         height={layoutGrid.innerH}
                         fill="none"
                         stroke="#FC482E"
-                        strokeOpacity={0.85}
                         strokeWidth={2.5}
                       />
 
@@ -3368,8 +3321,7 @@ export default function App() {
                             y={activeLogoPlacement.safeZoneBox.y}
                             width={activeLogoPlacement.safeZoneBox.w}
                             height={activeLogoPlacement.safeZoneBox.h}
-                            fill="#F8CC00"
-                            fillOpacity={0.14}
+                            fill="none"
                             stroke="#F8CC00"
                             strokeWidth={2.5}
                             strokeDasharray="10 6"
@@ -3415,7 +3367,7 @@ export default function App() {
               </div>
 
               {showLayoutGrid && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] font-medium text-neutral-600 tabular-nums dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-300">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand-line bg-brand-surface px-3 py-1.5 text-[11px] font-normal text-brand-quiet tabular-nums">
                   <span>
                     Grid{' '}
                     <strong>
@@ -3426,38 +3378,41 @@ export default function App() {
                   </span>
                   {activeLogoPlacement && (
                     <span>
-                      Zona Aman <strong>1X = {Math.round(activeLogoPlacement.clearSpaceX)} px</strong>{' '}
-                      · Logo Utama <strong>{Math.round(activeLogoPlacement.logoBox.w)} px</strong>
-                      {activeLogoPlacement.crestBox ? ' · Jaya Raya di Kiri (≥1X)' : ''}
+                      Zona aman <strong>1X = {Math.round(activeLogoPlacement.clearSpaceX)} px</strong>{' '}
+                      · Logo utama <strong>{Math.round(activeLogoPlacement.logoBox.w)} px</strong>
+                      {activeLogoPlacement.crestBox ? ' · Jaya Raya di kiri (≥1X)' : ''}
                     </span>
                   )}
                 </div>
               )}
 
               {renderError && (
-                <p className="mt-2 text-xs font-medium text-[#FC482E]">{renderError}</p>
+                <p className="mt-2 text-xs font-normal text-brand-ink">{renderError}</p>
               )}
+
+              {exportError && <p role="alert" className="mt-2 text-xs">{exportError}</p>}
 
               {/* Download Actions */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                <div className="text-xs font-normal text-brand-quiet">
                   {!originalImg
-                    ? 'Pilih foto prasetel atau unggah foto pada Langkah 2 untuk mengaktifkan unduhan.'
-                    : !rightsConfirmed
-                      ? 'Centang pernyataan hak guna foto pada Langkah 2.'
+                    ? 'Tambahkan foto pada langkah 2 untuk mengunduh gambar.'
+                    : !isGeneratedPhoto && !rightsConfirmed
+                      ? 'Centang pernyataan hak guna foto pada langkah 2.'
                       : isDownloadBlockedByWordLimit
                         ? `Kurangi kalimat hingga maksimal ${WORD_LIMIT} kata untuk mengunduh.`
                         : isAbadMissingRequiredHeadline
-                          ? 'Isi Judul pada Langkah 4 untuk mengunduh template H3.'
-                          : `Siap diunduh: ${exportFileName}`}
+                          ? 'Isi judul pada langkah 4 untuk mengunduh template H3.'
+                          : `Ukuran asli · ${currentCanvasWidth} × ${currentCanvasHeight} px`}
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <CopyCaptionButton caption={family === '5-abad' ? abadSocialCaption : parsedCaption.isEmpty ? '' : parsedCaption.fullText} />
                   <button
                     type="button"
-                    onClick={() => handleDownload(1)}
+                    onClick={() => void handleDownload('png')}
                     disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#139BFA] px-4 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-[#0e86dc] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-4 py-2.5 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
                   >
                     <Download className="h-4 w-4" />
                     <span>Unduh PNG</span>
@@ -3465,18 +3420,18 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => handleDownload(2)}
+                    onClick={() => void handleDownload('jpg')}
                     disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-xs font-extrabold text-neutral-950 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
+                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
                   >
                     <Download className="h-4 w-4" />
-                    <span>Unduh PNG 2x</span>
+                    <span>Unduh JPG</span>
                   </button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </div>}
 
         {/* Batch CSV Upload & Multi-PNG ZIP Export */}
         <BatchCsvSection

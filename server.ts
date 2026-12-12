@@ -1,13 +1,21 @@
 import 'dotenv/config';
+import { brandSentenceCase } from './src/utils/brand.ts';
+import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
+import {
+  PHOTO_ASPECT_RATIOS, PHOTO_LOGO_CORNERS, PHOTOGRAPHY_PILLARS, buildPhotoPrompt,
+} from './src/utils/photography.ts';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   Background,
+  ApiError,
   GoogleGenAI,
+  Modality,
   ThinkingLevel,
   Type,
+  type GenerateContentResponse,
 } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -64,7 +72,7 @@ function normalizeSuggestion(raw: string): string {
   } else {
     cleaned = `${cleaned.slice(0, -7).trim()} Jakarta.`;
   }
-  return cleaned;
+  return brandSentenceCase(cleaned);
 }
 
 app.post('/api/suggest', async (req, res) => {
@@ -88,7 +96,8 @@ Buat tepat 3 alternatif kalimat kampanye resmi "Saya … Jakarta" (5 Abad Jakart
 1. Selalu dimulai dengan kata "Saya" dan diakhiri dengan kata "Jakarta." (pastikan selalu ada spasi sebelum kata "Jakarta.").
 2. Terdiri dari maksimal 10 kata secara total (termasuk kata "Saya" dan "Jakarta.").
 3. Mempertahankan makna inti pengguna dalam sudut pandang orang pertama ("Saya") yang autentik—merefleksikan koneksi personal dengan kota, pengalaman atau aksi nyata sehari-hari, peran/profesi garda terdepan, atau personifikasi benda/moda layanan publik.
-4. Hindari jargon kaku atau slogan klise yang seragam; gunakan bahasa yang jujur, hangat, ringkas, dan dekat dengan keseharian Jakarta.`,
+4. Hindari jargon kaku atau slogan klise yang seragam; gunakan bahasa yang jujur, hangat, ringkas, dan dekat dengan keseharian Jakarta.
+5. Gunakan huruf besar pada awal kalimat dan nama diri, pertahankan ejaan singkatan resmi, dan tulis angka 5 pada nama kampanye.`,
       config: {
         systemInstruction:
           'Anda adalah editor copywriting resmi kampanye 5 Abad Jakarta "Saya … Jakarta". Hasilkan tepat 3 variasi kalimat Bahasa Indonesia sudut pandang orang pertama yang autentik, personal, ringkas, diawali "Saya", diakhiri "Jakarta.", maksimal 10 kata total.',
@@ -131,6 +140,98 @@ Buat tepat 3 alternatif kalimat kampanye resmi "Saya … Jakarta" (5 Abad Jakart
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gagal meminta saran kalimat.';
     res.status(500).json({ error: message });
+  }
+});
+
+const IMAGEN_MODEL = 'imagen-3.0-generate-002';
+const FLASH_IMAGE_MODEL = 'gemini-2.5-flash-image';
+
+function responseWasBlocked(result: GenerateContentResponse): boolean {
+  const blockReason = result.promptFeedback?.blockReason;
+  if (blockReason && blockReason !== 'BLOCKED_REASON_UNSPECIFIED') return true;
+  return (result.candidates ?? []).some((candidate) =>
+    /SAFETY|BLOCKLIST|PROHIBITED|RECITATION|SPII|MODEL_ARMOR|ESCALATION|PUP_LIMITED/.test(candidate.finishReason ?? '') ||
+    candidate.safetyRatings?.some((rating) => rating.blocked),
+  );
+}
+
+const imageFilterReason = /safety|responsible ai|prohibited content|content (?:filter|policy)|prompt (?:was )?blocked/i;
+
+function imagenUnavailable(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (imageFilterReason.test(err.message)) return false;
+  if (err instanceof ApiError && [404, 405, 410, 429, 501, 502, 503, 504].includes(err.status)) return true;
+  return /only supported by the Gemini Enterprise Agent Platform|model.{0,120}(not found|not supported|unavailable|deprecated)|only accessible to billed users/i.test(err.message);
+}
+
+// Use the supplied SDK image bytes only when they have a supported raster signature.
+function asPhotoDataUrl(bytes?: string): string | null {
+  if (!bytes) return null;
+  const header = Buffer.from(bytes.slice(0, 16), 'base64');
+  let mime: string;
+  if (header.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') mime = 'image/png';
+  else if (header.subarray(0, 3).toString('hex') === 'ffd8ff') mime = 'image/jpeg';
+  else if (header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP') mime = 'image/webp';
+  else return null;
+  return `data:${mime};base64,${bytes}`;
+}
+
+app.post('/api/generate-image', async (req, res) => {
+  const pillar = PHOTOGRAPHY_PILLARS.find((item) => item.id === req.body?.pillar);
+  const corner = PHOTO_LOGO_CORNERS.find((item) => item === req.body?.logoCorner);
+  const aspectRatio = PHOTO_ASPECT_RATIOS.find((item) => item === req.body?.aspectRatio);
+  const direction = req.body?.prompt === undefined ? '' : req.body.prompt;
+  if (!pillar || !corner || !aspectRatio || typeof direction !== 'string' || direction.length > 600) {
+    res.status(400).json({ error: 'Pilih pilar, posisi logo, dan rasio foto yang tersedia. Batasi deskripsi hingga 600 karakter.' });
+    return;
+  }
+
+  const prompt = buildPhotoPrompt(pillar, direction.trim(), corner, aspectRatio);
+  const filtered = 'Model menolak permintaan foto ini. Coba deskripsi lain.';
+  try {
+    const enterprise = process.env.GOOGLE_GENAI_USE_ENTERPRISE ?? process.env.GOOGLE_GENAI_USE_VERTEXAI;
+    const ai = enterprise?.toLowerCase() === 'true' ? new GoogleGenAI({ enterprise: true }) : getGeminiClient();
+    let model = IMAGEN_MODEL;
+    let imageDataUrl: string | null;
+    try {
+      const result = await ai.models.generateImages({
+        model, prompt,
+        config: { numberOfImages: 1, aspectRatio, outputMimeType: 'image/png', includeRaiReason: true },
+      });
+      const image = result.generatedImages?.[0];
+      if (image?.raiFilteredReason) {
+        res.status(422).json({ error: filtered });
+        return;
+      }
+      imageDataUrl = asPhotoDataUrl(image?.image?.imageBytes);
+    } catch (err) {
+      if (!imagenUnavailable(err)) throw err;
+      model = FLASH_IMAGE_MODEL;
+      const result = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: { responseModalities: [Modality.TEXT, Modality.IMAGE], imageConfig: { aspectRatio } },
+      });
+      if (responseWasBlocked(result)) {
+        res.status(422).json({ error: filtered });
+        return;
+      }
+      const image = result.candidates?.[0]?.content?.parts?.find((part) => !part.thought && part.inlineData?.mimeType?.startsWith('image/'));
+      imageDataUrl = asPhotoDataUrl(image?.inlineData?.data);
+    }
+    if (!imageDataUrl) {
+      res.status(502).json({ error: 'Model belum menghasilkan foto yang dapat dibuka. Silakan coba lagi.' });
+      return;
+    }
+    res.json({ imageDataUrl, model });
+  } catch (err) {
+    if (err instanceof ApiError && imageFilterReason.test(err.message)) {
+      res.status(422).json({ error: filtered });
+    } else if (err instanceof ApiError && err.status === 429) {
+      res.status(429).json({ error: 'Kuota pembuatan foto sedang penuh. Coba lagi nanti.' });
+    } else {
+      res.status(502).json({ error: 'Layanan pembuatan foto belum tersedia. Periksa konfigurasi model dan coba lagi.' });
+    }
   }
 });
 
@@ -230,104 +331,9 @@ const CENTURY_ERA_GUIDES: Record<string, string> = {
     'Abad 5 (The Acceleration): Global economy, connectivity, and cultural leadership (Ekonomi & konektivitas menuju Kota Global) — sustainable transit, creative economy, and global cultural capital.',
 };
 
-const OFFICIAL_HASHTAGS = [
-  '#5AbadJakarta',
-  '#KotaGlobalDanBerbudaya',
-  '#SayaJakarta',
-] as const;
-
-const SERVER_ACRONYMS = new Set([
-  'DKI',
-  'MRT',
-  'LRT',
-  'KRL',
-  'BRT',
-  'TJ',
-  'HI',
-  'UMKM',
-  'BUMD',
-  'BUMN',
-  'ASN',
-  'PNS',
-  'PJLP',
-  'RSUD',
-  'TIM',
-  'GBK',
-  'PRJ',
-  'JIS',
-  'WIB',
-  'KTP',
-  'RPTRA',
-  'ASEAN',
-  'UNESCO',
-  'OOH',
-]);
-
 function sanitizeServerSentenceCase(raw: string): string {
-  const cleaned = raw.replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
-  if (!cleaned) return '';
-
-  const lettersOnly = cleaned.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
-  let working = cleaned;
-  if (
-    lettersOnly.length >= 2 &&
-    lettersOnly === lettersOnly.toUpperCase() &&
-    !SERVER_ACRONYMS.has(cleaned)
-  ) {
-    working = working.toLowerCase();
-  } else {
-    working = working.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]{4,}/g, (word) => {
-      if (
-        word === word.toUpperCase() &&
-        word !== word.toLowerCase() &&
-        !SERVER_ACRONYMS.has(word.toUpperCase())
-      ) {
-        return word.toLowerCase();
-      }
-      return word;
-    });
-  }
-
-  working = working
-    .replace(/\blima\s+abad\b/gi, '5 Abad')
-    .replace(/\b5\s+abad\b/gi, '5 Abad')
-    .replace(/\bfive\s+centuries\b/gi, '5 Centuries')
-    .replace(/\b5\s+centuries\b/gi, '5 Centuries')
-    .replace(/\bjakarta\b/gi, 'Jakarta')
-    .replace(/\bindonesia\b/gi, 'Indonesia')
-    .replace(/\bbetawi\b/gi, 'Betawi');
-
-  working = working.replace(
-    /(^\s*[^A-Za-z0-9À-ÖØ-öø-ÿ]*|[.!?]\s+[^A-Za-z0-9À-ÖØ-öø-ÿ]*)([a-zà-öø-ÿ])/g,
-    (_m, prefix: string, ch: string) => `${prefix}${ch.toUpperCase()}`,
-  );
-
-  const postLetters = working.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '');
-  if (postLetters.length > 0 && postLetters === postLetters.toLowerCase()) {
-    working = working.replace(/[a-zà-öø-ÿ]/, (ch) => ch.toUpperCase());
-  }
-
-  return working;
-}
-
-function ensureServerHashtags(rawCaption: string): string {
-  const normalized = rawCaption
-    .replace(/\r\n/g, '\n')
-    .replace(/\blima\s+abad\b/gi, '5 Abad')
-    .replace(/\bfive\s+centuries\b/gi, '5 Centuries')
-    .trim();
-
-  if (!normalized) {
-    return OFFICIAL_HASHTAGS.join(' ');
-  }
-
-  const missing = OFFICIAL_HASHTAGS.filter(
-    (tag) => !new RegExp(`${tag}\\b`, 'i').test(normalized),
-  );
-  if (missing.length === 0) {
-    return normalized;
-  }
-  return `${normalized}\n\n${missing.join(' ')}`;
+  const cleaned = raw.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
+  return brandSentenceCase(cleaned);
 }
 
 async function generateFlashContentWithFallback(
@@ -358,6 +364,46 @@ async function generateFlashContentWithFallback(
     throw err;
   }
 }
+
+app.post('/api/citizen-caption', async (req, res) => {
+  const topic = req.body?.topic === undefined ? '' : req.body.topic;
+  if (typeof topic !== 'string' || topic.length > 280) {
+    res.status(400).json({ error: 'Tulis topik harapan dalam maksimal 280 karakter.' });
+    return;
+  }
+  const opening = 'Harapan saya untuk Jakarta';
+  try {
+    const response = await generateFlashContentWithFallback(getGeminiClient(), {
+      contents: `Lengkapi kalimat "${opening} …" dengan satu harapan warga yang konkret, hangat, dan singkat untuk masa depan Jakarta. Gunakan bahasa Indonesia sehari-hari dan sudut pandang orang pertama. Kembalikan hanya kelanjutan kalimat, tanpa mengulang pembukanya dan tanpa tagar.\nTopik warga: ${JSON.stringify(topic.trim() || 'Kehidupan sehari-hari warga Jakarta')}`,
+      config: {
+        systemInstruction: 'Anda menyunting cerita warga untuk kampanye 5 Abad Jakarta. Gunakan kapitalisasi kalimat, ejaan nama diri yang tepat, dan angka 5 dalam nama kampanye.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: { continuation: { type: Type.STRING } },
+          required: ['continuation'],
+        },
+      },
+    });
+    if (responseWasBlocked(response)) {
+      res.status(422).json({ error: 'Model belum dapat menulis harapan untuk topik ini. Coba topik lain.' });
+      return;
+    }
+    const parsed = JSON.parse(response.text ?? '{}');
+    const continuation = typeof parsed?.continuation === 'string'
+      ? parsed.continuation.trim().replace(/^harapan saya untuk jakarta\b[\s,.:–—-]*/i, '').replace(/#[\p{L}\p{M}\p{N}_]+/gu, '').trim()
+      : '';
+    if (!continuation) {
+      res.status(502).json({ error: 'Model belum menghasilkan teks harapan. Silakan coba lagi.' });
+      return;
+    }
+    const text = `${opening} ${continuation}`;
+    res.json({ caption: ensureOfficialHashtags(/[.!?]$/.test(text) ? text : `${text}.`) });
+  } catch (err) {
+    const status = err instanceof ApiError && err.status === 429 ? 429 : 502;
+    res.status(status).json({ error: 'Layanan penulis harapan belum tersedia. Coba lagi nanti.' });
+  }
+});
 
 app.post('/api/generate-copy', async (req, res) => {
   try {
@@ -401,7 +447,7 @@ Deliverable / Template Category: ${rawCategory}
 Strict Brand Copywriting Guardrails:
 1. headline: 3 to 6 words in strict Sentence Case (e.g., ${headlineExamples}). NEVER use ALL CAPS, NEVER use all-lowercase, and ${numeralRule} Do not add trailing periods to the headline.
 2. subheadline: 1 concise supporting sentence in strict Sentence Case (8 to 14 words). NEVER use ALL CAPS or all-lowercase. ${numeralRule}
-3. caption: Engaging 2 to 3 short paragraphs for a social media post tailored to the visual character, era, and topic in ${targetLanguageLabel}. End the caption with these exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
+3. caption: Write 2 to 3 short paragraphs in sentence case for a social media post tailored to the visual character, era, and topic in ${targetLanguageLabel}. End the caption with these exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
 
     const response = await generateFlashContentWithFallback(ai, {
       contents: prompt,
@@ -443,7 +489,7 @@ Strict Brand Copywriting Guardrails:
 
     const headline = sanitizeServerSentenceCase(rawHeadline.replace(/[.]+$/g, ''));
     const subheadline = sanitizeServerSentenceCase(rawSubheadline);
-    const caption = ensureServerHashtags(rawCaption);
+    const caption = ensureOfficialHashtags(rawCaption);
 
     if (!headline || !subheadline) {
       res.status(502).json({ error: 'Model belum menghasilkan headline dan subheadline yang lengkap.' });
@@ -512,7 +558,7 @@ Rules:
 2. headline: Keep concise (3–6 words) in strict Sentence Case. NEVER use ALL CAPS or all-lowercase. ${numeralRule}
 3. subheadline: Keep as 1 concise Sentence-Case sentence (8–14 words) if non-empty. ${numeralRule}
 4. bodyCopy: Translate naturally in Sentence Case if non-empty. ${numeralRule}
-5. caption: If non-empty, translate paragraphs naturally into ${targetName} while preserving paragraph breaks and ending with exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
+5. caption: If non-empty, translate paragraphs naturally in sentence case into ${targetName} while preserving paragraph breaks and ending with exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
 
     const response = await generateFlashContentWithFallback(ai, {
       contents: prompt,
@@ -554,7 +600,7 @@ Rules:
       ? sanitizeServerSentenceCase(typeof parsed.bodyCopy === 'string' ? parsed.bodyCopy : bodyCopyIn)
       : '';
     const caption = captionIn
-      ? ensureServerHashtags(typeof parsed.caption === 'string' ? parsed.caption : captionIn)
+      ? ensureOfficialHashtags(typeof parsed.caption === 'string' ? parsed.caption : captionIn)
       : '';
 
     res.json({
@@ -658,15 +704,15 @@ Focus specifically on the ${logoCorner} logo placement zone (roughly the upper 2
     const isTooBusy = Boolean(parsed.isTooBusy);
     const defaultSuggestion = isTooBusy
       ? isEnglish
-        ? 'The logo corner has busy visual detail—consider using the Hand Silhouette Mask (H2) layout for cleaner legibility.'
-        : 'Sudut penempatan logo cukup ramai—disarankan memakai tata letak Foto di dalam tangan (H2) agar logo tetap terbaca bersih.'
+        ? 'The logo corner has busy visual detail—consider using the hand silhouette mask (H2) layout for cleaner legibility.'
+        : 'Sudut penempatan logo cukup ramai—disarankan memakai tata letak foto di dalam tangan (H2) agar logo tetap terbaca bersih.'
       : isEnglish
-        ? `Clean logo area detected; ${recommendedLogoVariant === 'white' ? 'white' : 'full-color'} logo variant selected for optimal contrast.`
-        : `Area logo terdeteksi bersih; varian logo ${recommendedLogoVariant === 'white' ? 'putih' : 'berwarna'} dipilih otomatis agar kontras optimal.`;
+        ? `The logo area is clear. The ${recommendedLogoVariant === 'white' ? 'white' : 'full-color'} logo gives the clearest contrast.`
+        : `Area logo cukup bersih. Logo ${recommendedLogoVariant === 'white' ? 'putih' : 'berwarna'} memberikan kontras terbaik.`;
 
     const suggestion =
       typeof parsed.suggestion === 'string' && parsed.suggestion.trim().length > 0
-        ? parsed.suggestion.trim()
+        ? brandSentenceCase(parsed.suggestion.trim())
         : defaultSuggestion;
 
     res.json({
