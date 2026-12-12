@@ -1,13 +1,22 @@
 import React from 'react';
 import {
+  ABAD_HAND_PATH,
+  AbadBgKey,
+  AbadHandColorKey,
+  AbadSizeSpec,
+  CoBrandingLockupId,
+  CoBrandingSystemId,
   ColourScheme,
   LayoutTemplate,
   PALETTE,
   QUOTE_MARKS,
   RESONANCE_HAND,
+  getAbadHeadlineHexOnBg,
   getContrastHex,
   getResonanceStyle,
   resolveSchemeColors,
+  resolveStrictAbadAccentHex,
+  resolveStrictAbadBackgroundHex,
 } from '../templates';
 
 interface LayoutThumbnailProps {
@@ -190,3 +199,148 @@ export const LayoutThumbnail: React.FC<LayoutThumbnailProps> = ({ layout, scheme
     </svg>
   );
 };
+
+interface DeliverableFormatThumbnailProps {
+  sizeSpec: AbadSizeSpec;
+  background: AbadBgKey;
+  handColor: AbadHandColorKey;
+  coBrandingSystem: CoBrandingSystemId;
+  coBrandingLockup: CoBrandingLockupId;
+  hasPartnerLogo?: boolean;
+}
+
+/**
+ * Miniature SVG ratio & co-branding lockup thumbnail for Chapter 4 & 5 deliverables
+ * (Social Media, OOH Horizontal/Vertical Banners, A4/A3 Posters, Event ID Card, and Merchandise).
+ */
+export const DeliverableFormatThumbnail: React.FC<DeliverableFormatThumbnailProps> = ({
+  sizeSpec,
+  background,
+  handColor,
+  coBrandingSystem,
+  coBrandingLockup,
+  hasPartnerLogo = false,
+}) => {
+  const bgHex = resolveStrictAbadBackgroundHex(background);
+  const accentHex = resolveStrictAbadAccentHex(handColor);
+  const fgHex = getAbadHeadlineHexOnBg(background);
+
+  const { width: W, height: H, margin } = sizeSpec;
+  const primaryW =
+    coBrandingSystem === 'sistem-02'
+      ? sizeSpec.logoSpec.sistem02Width
+      : sizeSpec.logoSpec.sistem01Width;
+  const primaryH = Math.min(
+    sizeSpec.logoSpec.maxLogoHeight ?? primaryW * 0.58,
+    primaryW * 0.58,
+  );
+  const clearSpaceX = Math.max(12, primaryW * (19 / 180));
+  const crestW = primaryH * 0.78;
+  const crestH = primaryH * 0.88;
+  const partnerW = Math.min(sizeSpec.logoSpec.partnerWidth, primaryW * 0.85);
+  const partnerH = primaryH * 0.76;
+
+  // Hand miniature centered inside handBox
+  const hb = sizeSpec.handBox;
+  const handScale = Math.min(hb.w / ABAD_HAND_PATH.viewBoxW, hb.h / ABAD_HAND_PATH.viewBoxH);
+  const handX = hb.x + (hb.w - ABAD_HAND_PATH.viewBoxW * handScale) / 2;
+  const handY = hb.y + (hb.h - ABAD_HAND_PATH.viewBoxH * handScale) / 2;
+
+  const barH = Math.max(24, Math.round(Math.min(W, H) * 0.042));
+
+  // Header lockup coordinates (Jaya Raya ALWAYS strictly to the LEFT of 5 Abad Jakarta)
+  let crestX = margin;
+  let abadX = margin;
+  let partnerX: number | null = null;
+
+  if (coBrandingSystem === 'sistem-02') {
+    if (coBrandingLockup === 'center') {
+      const groupW =
+        crestW + clearSpaceX + primaryW + (hasPartnerLogo ? clearSpaceX + partnerW : 0);
+      crestX = Math.max(margin, (W - groupW) / 2);
+      abadX = crestX + crestW + clearSpaceX;
+      if (hasPartnerLogo) {
+        partnerX = abadX + primaryW + clearSpaceX;
+      }
+    } else {
+      crestX = margin;
+      abadX = crestX + crestW + clearSpaceX;
+      if (hasPartnerLogo) {
+        partnerX = Math.max(abadX + primaryW + clearSpaceX, W - margin - partnerW);
+      }
+    }
+  }
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="h-9 w-auto max-w-14 shrink-0 rounded-xs border border-neutral-300/80 shadow-2xs dark:border-neutral-700"
+      aria-hidden="true"
+    >
+      <rect x={0} y={0} width={W} height={H} fill={bgHex} />
+
+      {/* Simplified 5-finger Hand graphic */}
+      <g transform={`translate(${handX} ${handY}) scale(${handScale})`}>
+        <path d={ABAD_HAND_PATH.d} fill={accentHex} />
+      </g>
+
+      {/* Event ID Card 35×60 mm photo slot indicator when applicable */}
+      {sizeSpec.photoSlotBox && (
+        <rect
+          x={sizeSpec.photoSlotBox.x}
+          y={sizeSpec.photoSlotBox.y}
+          width={sizeSpec.photoSlotBox.w}
+          height={sizeSpec.photoSlotBox.h}
+          fill={bgHex}
+          fillOpacity={0.35}
+          stroke={accentHex}
+          strokeWidth={Math.max(16, W * 0.02)}
+        />
+      )}
+
+      {/* Header Logo Lockup: Sistem 01 vs Sistem 02 */}
+      {coBrandingSystem === 'sistem-02' && (
+        <rect
+          x={crestX}
+          y={margin + (primaryH - crestH) / 2}
+          width={crestW}
+          height={crestH}
+          rx={Math.max(8, crestW * 0.2)}
+          fill="#F8CC00"
+        />
+      )}
+      <rect
+        x={abadX}
+        y={margin}
+        width={primaryW}
+        height={primaryH}
+        rx={Math.max(8, primaryH * 0.16)}
+        fill={fgHex}
+        fillOpacity={0.9}
+      />
+      {coBrandingSystem === 'sistem-02' && partnerX !== null && (
+        <rect
+          x={partnerX}
+          y={margin + (primaryH - partnerH) / 2}
+          width={partnerW}
+          height={partnerH}
+          rx={Math.max(8, partnerH * 0.18)}
+          fill="#139BFA"
+          fillOpacity={0.9}
+        />
+      )}
+
+      {/* Headline skeleton */}
+      <rect
+        x={margin}
+        y={H - margin - barH * 1.1}
+        width={Math.min(W - margin * 2, sizeSpec.headline.w * 0.76)}
+        height={barH}
+        rx={barH * 0.22}
+        fill={fgHex}
+        fillOpacity={0.85}
+      />
+    </svg>
+  );
+};
+

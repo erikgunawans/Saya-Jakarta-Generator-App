@@ -1,9 +1,13 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Pedoman Identitas Visual 2.11–2.15:
+   Familjen Grotesk Variable — Regular (400) Body Copy, Medium (500) Sub-headlines, Bold (700) Headlines */
 @font-face {
   font-family: 'Familjen Grotesk';
-  src: url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype');
+  src:
+    url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype-variations'),
+    url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;

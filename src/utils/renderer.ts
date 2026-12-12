@@ -1,5 +1,6 @@
 import {
-  ABAD_CROP_SHAPES,
+  ABAD_BODY_LINE_HEIGHT,
+  ABAD_BODY_WEIGHT,
   ABAD_FONT_FAMILY,
   ABAD_H1_CLIP_SPLIT_RATIO,
   ABAD_H1_CUTOUT_HEIGHT_RATIO,
@@ -7,6 +8,7 @@ import {
   ABAD_HEADLINE_LINE_HEIGHT,
   ABAD_HEADLINE_MAX_LINES,
   ABAD_HEADLINE_WEIGHT,
+  ABAD_LOGO_J_HEIGHT_VIEWBOX,
   ABAD_LOGO_MIN_WIDTH,
   ABAD_RESONANCE,
   ABAD_SUBHEADLINE_LINE_HEIGHT,
@@ -14,11 +16,17 @@ import {
   AbadBgKey,
   AbadCropShapeId,
   AbadHandColorKey,
+  AbadHandPlacementId,
+  AbadHandPresetId,
+  AbadHandScaleId,
   AbadLogoLang,
   AbadLogoVariant,
   AbadSizeSpec,
   AbadTemplateId,
+  CoBrandingLockupId,
+  CoBrandingSystemId,
   ColourScheme,
+  ComputedAbadHandTransform,
   FONT_FAMILY,
   LayoutTemplate,
   LOGO_ASSETS,
@@ -28,8 +36,9 @@ import {
   RESONANCE_HAND,
   RectBox,
   TreatmentId,
+  calculateOuterMargin,
+  computeAbadHandTransform,
   getAbadFamilyLogoSrc,
-  getAbadHeadlineHexOnBand,
   getAbadHeadlineHexOnBg,
   getAbadLogoSrc,
   getAbadLogoVariantOnBackground,
@@ -38,10 +47,12 @@ import {
   getContrastHex,
   getResonanceStyle,
   getSayaJakartaLogoSrc,
+  resolveAbadGraphicGuardrails,
   resolveSchemeColors,
-  toAbadSentenceCase,
+  resolveStrictAbadAccentHex,
+  resolveStrictAbadBackgroundHex,
 } from '../templates';
-import { ParsedCaption } from './caption';
+import { ParsedCaption, sanitizeBrandSentenceCase } from './caption';
 import { getFilteredPhotoSource } from './photoFilters';
 import { SubjectMetrics, computeSubjectMetrics } from './segmentation';
 
@@ -232,6 +243,336 @@ function drawFittedLogo(
   return { x: artDrawX, y: artDrawY, w: artDrawW, h: artDrawH };
 }
 
+export interface AbadLogoPlacement {
+  logoBox: RectBox;
+  crestBox?: RectBox;
+  partnerBox?: RectBox;
+  clearSpaceX: number;
+  safeZoneBox: RectBox;
+  minWidthPx: number;
+  lang: AbadLogoLang;
+  logoVariant?: AbadLogoVariant;
+  logoAssetSrc?: string;
+  coBrandingSystem?: CoBrandingSystemId;
+  coBrandingLockup?: CoBrandingLockupId;
+}
+
+/**
+ * Pedoman Identitas Visual Sections 2.4–2.10 & Chapters 4–5:
+ * Computes and enforces:
+ * 1. Format-specific primary logo width when defined by Chapter 4/5 deliverable presets, or
+ *    minimum digital logo width: 221px (Indonesian) / 260px (English).
+ * 2. 1X safe zone around all 4 sides of the logo, where X = rendered height of "J" in "Jakarta",
+ *    combined with the deliverable outer margin.
+ */
+export function computeAbadLogoPlacement(
+  logo: MeasuredLogo,
+  options: {
+    x: number;
+    y: number;
+    targetWidth?: number;
+    targetHeight?: number;
+    alignX?: 'left' | 'right';
+    alignY?: 'top' | 'bottom';
+    lang: AbadLogoLang;
+    canvasWidth: number;
+    canvasHeight: number;
+    outerMarginOverride?: number;
+    enforceDigitalMinWidth?: boolean;
+  },
+): AbadLogoPlacement {
+  const {
+    x,
+    y,
+    targetWidth,
+    targetHeight,
+    alignX = 'left',
+    alignY = 'top',
+    lang,
+    canvasWidth,
+    canvasHeight,
+    outerMarginOverride,
+    enforceDigitalMinWidth = true,
+  } = options;
+
+  const minWidthPx = enforceDigitalMinWidth
+    ? ABAD_LOGO_MIN_WIDTH[lang]
+    : Math.round(targetWidth ?? ABAD_LOGO_MIN_WIDTH[lang]);
+  let scale: number;
+  if (targetWidth !== undefined && targetHeight !== undefined) {
+    scale = Math.min(targetWidth / logo.cropW, targetHeight / logo.cropH);
+  } else if (targetWidth !== undefined) {
+    scale = targetWidth / logo.cropW;
+  } else if (targetHeight !== undefined) {
+    scale = targetHeight / logo.cropH;
+  } else {
+    scale = ABAD_LOGO_MIN_WIDTH[lang] / logo.cropW;
+  }
+
+  // Enforce general digital minimum (221px ID / 260px EN) when not overridden by Chapter 4/5 grid ratio
+  if (enforceDigitalMinWidth && logo.cropW * scale < ABAD_LOGO_MIN_WIDTH[lang]) {
+    scale = ABAD_LOGO_MIN_WIDTH[lang] / logo.cropW;
+  }
+
+  const drawW = logo.cropW * scale;
+  const drawH = logo.cropH * scale;
+
+  // X = rendered pixel height of "J" in "Jakarta" from SVG viewBox geometry
+  const clearSpaceX = ABAD_LOGO_J_HEIGHT_VIEWBOX[lang] * scale;
+  const outerMargin = outerMarginOverride ?? calculateOuterMargin(canvasWidth, canvasHeight);
+  const minEdgeInset = Math.max(outerMargin, clearSpaceX);
+
+  let drawX = alignX === 'right' ? x - drawW : x;
+  let drawY = alignY === 'bottom' ? y - drawH : y;
+
+  // Clamp inside [minEdgeInset, canvasDim - minEdgeInset] so 1X safe zone & outer margin never clip
+  const maxDrawX = Math.max(minEdgeInset, canvasWidth - minEdgeInset - drawW);
+  const maxDrawY = Math.max(minEdgeInset, canvasHeight - minEdgeInset - drawH);
+  drawX = Math.min(Math.max(drawX, minEdgeInset), maxDrawX);
+  drawY = Math.min(Math.max(drawY, minEdgeInset), maxDrawY);
+
+  const logoBox: RectBox = { x: drawX, y: drawY, w: drawW, h: drawH };
+  const safeZoneBox: RectBox = {
+    x: drawX - clearSpaceX,
+    y: drawY - clearSpaceX,
+    w: drawW + clearSpaceX * 2,
+    h: drawH + clearSpaceX * 2,
+  };
+
+  return {
+    logoBox,
+    clearSpaceX,
+    safeZoneBox,
+    minWidthPx,
+    lang,
+    coBrandingSystem: 'sistem-01',
+    coBrandingLockup: 'left',
+  };
+}
+
+function drawAbadLogoWithGuardrails(
+  ctx: CanvasRenderingContext2D,
+  logo: MeasuredLogo,
+  options: Parameters<typeof computeAbadLogoPlacement>[1],
+): AbadLogoPlacement {
+  const placement = computeAbadLogoPlacement(logo, options);
+  drawFittedLogo(ctx, logo, placement.logoBox, 'left', 'top');
+  return placement;
+}
+
+/**
+ * Chapters 4 & 5 Institutional Co-Branding Header Engine ("Sistem 01 vs. Sistem 02"):
+ * - Sistem 01 (Standalone): Renders only the 5 Abad Jakarta logo at the format's Sistem 01 width.
+ * - Sistem 02 (Dengan Logo Instansi):
+ *   * STRICT ORDER RULE: "Jaya Raya" (crest-dki.svg) MUST ALWAYS sit to the LEFT of the
+ *     5 Abad Jakarta logo, separated horizontally by at least 1X (X = height of "J" in "Jakarta").
+ *     Jaya Raya is NEVER placed on the right.
+ *   * Left-Aligned Lockup ("left"): [Jaya Raya] + (>=1X) + [5 Abad Jakarta] anchored on the left
+ *     margin; optional institutional/partner logo anchored on the opposite RIGHT margin.
+ *   * Center-Aligned Lockup ("center"): [Jaya Raya] + (>=1X) + [5 Abad Jakarta] + (optional >=1X + [Partner Logo])
+ *     aligned horizontally side-by-side and vertically centered together.
+ */
+async function drawAbadCoBrandedHeader(
+  ctx: CanvasRenderingContext2D,
+  options: {
+    abadLogo: MeasuredLogo;
+    partnerLogo: MeasuredLogo | null;
+    sizeSpec: AbadSizeSpec;
+    logoLang: AbadLogoLang;
+    coBrandingSystem: CoBrandingSystemId;
+    coBrandingLockup: CoBrandingLockupId;
+  },
+): Promise<AbadLogoPlacement> {
+  const {
+    abadLogo,
+    partnerLogo,
+    sizeSpec,
+    logoLang,
+    coBrandingSystem,
+    coBrandingLockup,
+  } = options;
+
+  const outerMargin = sizeSpec.margin;
+
+  if (coBrandingSystem === 'sistem-01') {
+    return drawAbadLogoWithGuardrails(ctx, abadLogo, {
+      x: Math.max(outerMargin, sizeSpec.logo.x),
+      y: Math.max(outerMargin, sizeSpec.logo.y),
+      targetWidth: sizeSpec.logoSpec.sistem01Width,
+      targetHeight: sizeSpec.logoSpec.maxLogoHeight,
+      alignX: 'left',
+      alignY: 'top',
+      lang: logoLang,
+      canvasWidth: sizeSpec.width,
+      canvasHeight: sizeSpec.height,
+      outerMarginOverride: outerMargin,
+      enforceDigitalMinWidth: false,
+    });
+  }
+
+  // Sistem 02: Co-branding with Jaya Raya strictly on the LEFT + optional Partner/BUMD logo
+  const crestLogo = await loadMeasuredLogo(LOGO_ASSETS.crest);
+  const targetAbadW = sizeSpec.logoSpec.sistem02Width;
+  let abadScale =
+    sizeSpec.logoSpec.maxLogoHeight !== undefined
+      ? Math.min(
+          targetAbadW / abadLogo.cropW,
+          sizeSpec.logoSpec.maxLogoHeight / abadLogo.cropH,
+        )
+      : targetAbadW / abadLogo.cropW;
+
+  let abadW = abadLogo.cropW * abadScale;
+  let abadH = abadLogo.cropH * abadScale;
+  let clearSpaceX = ABAD_LOGO_J_HEIGHT_VIEWBOX[logoLang] * abadScale;
+
+  // Size "Jaya Raya" optically to 88% of 5 Abad height (capped by partnerWidth)
+  const targetCrestH = abadH * 0.88;
+  let crestScale = Math.min(
+    targetCrestH / crestLogo.cropH,
+    sizeSpec.logoSpec.partnerWidth / crestLogo.cropW,
+  );
+  let crestW = crestLogo.cropW * crestScale;
+  let crestH = crestLogo.cropH * crestScale;
+
+  let partnerW = 0;
+  let partnerH = 0;
+  if (partnerLogo) {
+    const partnerMaxW = sizeSpec.logoSpec.partnerWidth;
+    const partnerMaxH = abadH * 0.88;
+    const partnerScale = Math.min(
+      partnerMaxW / partnerLogo.cropW,
+      partnerMaxH / partnerLogo.cropH,
+    );
+    partnerW = partnerLogo.cropW * partnerScale;
+    partnerH = partnerLogo.cropH * partnerScale;
+  }
+
+  // Guarantee entire lockup + 1X gaps fits cleanly inside [minEdgeInset .. width - minEdgeInset]
+  const baseInset = Math.max(outerMargin, clearSpaceX);
+  const usableW = Math.max(120, sizeSpec.width - baseInset * 2);
+  const minRequiredSpan =
+    crestW + clearSpaceX + abadW + (partnerLogo ? clearSpaceX + partnerW : 0);
+
+  if (minRequiredSpan > usableW) {
+    const fitFactor = usableW / minRequiredSpan;
+    abadScale *= fitFactor;
+    crestScale *= fitFactor;
+    abadW *= fitFactor;
+    abadH *= fitFactor;
+    clearSpaceX *= fitFactor;
+    crestW *= fitFactor;
+    crestH *= fitFactor;
+    partnerW *= fitFactor;
+    partnerH *= fitFactor;
+  }
+
+  const minEdgeInset = Math.max(outerMargin, clearSpaceX);
+  const topY = Math.max(minEdgeInset, sizeSpec.logo.y);
+  const rowH = Math.max(crestH, abadH, partnerH);
+
+  let crestBox: RectBox;
+  let abadBox: RectBox;
+  let partnerBox: RectBox | undefined;
+
+  if (coBrandingLockup === 'center') {
+    // Center-Aligned Lockup ("Penempatan Logo di Tengah"):
+    // [Jaya Raya] + (>=1X) + [5 Abad Jakarta] + (optional >=1X + [Partner Logo]) centered together
+    const groupW =
+      crestW + clearSpaceX + abadW + (partnerLogo ? clearSpaceX + partnerW : 0);
+    const startX = Math.max(minEdgeInset, (sizeSpec.width - groupW) / 2);
+
+    crestBox = {
+      x: startX,
+      y: topY + (rowH - crestH) / 2,
+      w: crestW,
+      h: crestH,
+    };
+    abadBox = {
+      x: crestBox.x + crestBox.w + clearSpaceX,
+      y: topY + (rowH - abadH) / 2,
+      w: abadW,
+      h: abadH,
+    };
+    if (partnerLogo) {
+      partnerBox = {
+        x: abadBox.x + abadBox.w + clearSpaceX,
+        y: topY + (rowH - partnerH) / 2,
+        w: partnerW,
+        h: partnerH,
+      };
+    }
+  } else {
+    // Left-Aligned Lockup ("Penempatan Logo di Kiri"):
+    // [Jaya Raya] + (>=1X) + [5 Abad Jakarta] anchored left; optional [Partner Logo] anchored right
+    crestBox = {
+      x: minEdgeInset,
+      y: topY + (rowH - crestH) / 2,
+      w: crestW,
+      h: crestH,
+    };
+    abadBox = {
+      x: crestBox.x + crestBox.w + clearSpaceX,
+      y: topY + (rowH - abadH) / 2,
+      w: abadW,
+      h: abadH,
+    };
+    if (partnerLogo) {
+      const rightAnchoredX = Math.max(
+        abadBox.x + abadBox.w + clearSpaceX,
+        sizeSpec.width - minEdgeInset - partnerW,
+      );
+      partnerBox = {
+        x: rightAnchoredX,
+        y: topY + (rowH - partnerH) / 2,
+        w: partnerW,
+        h: partnerH,
+      };
+    }
+  }
+
+  const crestDrawn = drawFittedLogo(ctx, crestLogo, crestBox, 'left', 'center');
+  const abadDrawn = drawFittedLogo(ctx, abadLogo, abadBox, 'left', 'center');
+  let partnerDrawn: RectBox | undefined;
+  if (partnerLogo && partnerBox) {
+    partnerDrawn = drawFittedLogo(ctx, partnerLogo, partnerBox, 'left', 'center');
+  }
+
+  const groupLeft = crestDrawn.x;
+  const groupRight =
+    coBrandingLockup === 'center' && partnerDrawn
+      ? partnerDrawn.x + partnerDrawn.w
+      : abadDrawn.x + abadDrawn.w;
+  const groupTop = Math.min(
+    crestDrawn.y,
+    abadDrawn.y,
+    partnerDrawn ? partnerDrawn.y : abadDrawn.y,
+  );
+  const groupBottom = Math.max(
+    crestDrawn.y + crestDrawn.h,
+    abadDrawn.y + abadDrawn.h,
+    partnerDrawn ? partnerDrawn.y + partnerDrawn.h : abadDrawn.y + abadDrawn.h,
+  );
+
+  const safeZoneBox: RectBox = {
+    x: groupLeft - clearSpaceX,
+    y: groupTop - clearSpaceX,
+    w: groupRight - groupLeft + clearSpaceX * 2,
+    h: groupBottom - groupTop + clearSpaceX * 2,
+  };
+
+  return {
+    logoBox: abadDrawn,
+    crestBox: crestDrawn,
+    partnerBox: partnerDrawn,
+    clearSpaceX,
+    safeZoneBox,
+    minWidthPx: Math.round(targetAbadW),
+    lang: logoLang,
+    coBrandingSystem,
+    coBrandingLockup,
+  };
+}
+
 function drawQuoteMark(
   ctx: CanvasRenderingContext2D,
   pathData: string,
@@ -252,13 +593,35 @@ function drawQuoteMark(
   ctx.restore();
 }
 
-export function createScaledHandPath(handBox: RectBox): Path2D {
+export function createScaledHandPath(handBox: RectBox, flipHorizontal = false): Path2D {
   const sx = handBox.w / ABAD_HAND_PATH.viewBoxW;
   const sy = handBox.h / ABAD_HAND_PATH.viewBoxH;
-  const matrix = new DOMMatrix([sx, 0, 0, sy, handBox.x, handBox.y]);
+  const matrix = flipHorizontal
+    ? new DOMMatrix([-sx, 0, 0, sy, handBox.x + handBox.w, handBox.y])
+    : new DOMMatrix([sx, 0, 0, sy, handBox.x, handBox.y]);
   const scaled = new Path2D();
   scaled.addPath(new Path2D(ABAD_HAND_PATH.d), matrix);
   return scaled;
+}
+
+/**
+ * Builds the simplified 5-finger Hand Silhouette ("Grafis Tangan", WITHOUT the "5" cutout)
+ * transformed by one of the 4 legal crop/rotation presets and optional horizontal flip.
+ */
+export function createTransformedAbadHandPath(transform: ComputedAbadHandTransform): Path2D {
+  const localCx = ABAD_HAND_PATH.viewBoxW / 2;
+  const localCy = ABAD_HAND_PATH.viewBoxH / 2;
+  const matrix = new DOMMatrix()
+    .translate(transform.centerX, transform.centerY)
+    .rotate(transform.canvasRotationDeg)
+    .scale(
+      transform.flipHorizontal ? -transform.scaleX : transform.scaleX,
+      transform.scaleY,
+    )
+    .translate(-localCx, -localCy);
+  const transformed = new Path2D();
+  transformed.addPath(new Path2D(ABAD_HAND_PATH.d), matrix);
+  return transformed;
 }
 
 function interpAlpha(aFrom: number, aTo: number): number {
@@ -441,16 +804,21 @@ function traceAlphaContourPath(
 }
 
 /**
- * Shared resonance-line builder used by both "5 Abad Jakarta" and "Saya … Jakarta".
- * Strokes (+ fills) the hand path with lineWidth = 2 * offset (round joins) on an offscreen
- * canvas for n = 1..5 and traces the outer edge of each result into a smooth Path2D.
+ * Shared resonance-line builder ("Grafis Resonansi", Sections 3.4–3.9):
+ * Generates EXACTLY 5 concentric offset paths (n = 1..5) with round joins around the
+ * simplified 5-finger Hand Silhouette, supporting optional horizontal flip.
  */
-export function buildResonanceOutlines(handBox: RectBox, stepOffsetPx: number): Path2D[] {
-  const cacheKey = `${handBox.x.toFixed(2)},${handBox.y.toFixed(2)},${handBox.w.toFixed(2)},${handBox.h.toFixed(2)},${stepOffsetPx.toFixed(2)}`;
+export function buildResonanceOutlines(
+  handBox: RectBox,
+  stepOffsetPx: number,
+  flipHorizontal = false,
+): Path2D[] {
+  const cacheKey = `${handBox.x.toFixed(2)},${handBox.y.toFixed(2)},${handBox.w.toFixed(2)},${handBox.h.toFixed(2)},${stepOffsetPx.toFixed(2)},${flipHorizontal ? 'flip' : 'norm'}`;
   const cached = resonanceOutlineCache.get(cacheKey);
   if (cached) return cached;
 
-  const count = ABAD_RESONANCE.count;
+  // Strictly locked to 5 concentric rings (no fewer than 5, no more than 5)
+  const count = 5;
   const maxOffset = count * stepOffsetPx;
   const pad = Math.ceil(maxOffset + 18);
   const originX = Math.floor(handBox.x - pad);
@@ -471,7 +839,7 @@ export function buildResonanceOutlines(handBox: RectBox, stepOffsetPx: number): 
     return [];
   }
 
-  const handPath = createScaledHandPath(handBox);
+  const handPath = createScaledHandPath(handBox, flipHorizontal);
   const alphaBuf = new Uint8Array(w * h);
   const outlines: Path2D[] = [];
 
@@ -599,6 +967,7 @@ export interface RenderParams {
   scheme: ColourScheme;
   treatment: TreatmentId;
   caption: ParsedCaption;
+  logoLang?: AbadLogoLang;
   originalPhoto: HTMLImageElement | null;
   cutoutPhoto: HTMLImageElement | null;
   cutoutMetrics: SubjectMetrics | null;
@@ -611,13 +980,56 @@ export interface RenderParams {
   exportScale?: number; // 1 for preview/1x, 2 for 2x export
 }
 
+let familjenFontFacePromise: Promise<void> | null = null;
+
+function ensureFamiljenVariableRegistered(): Promise<void> {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined') {
+    return Promise.resolve();
+  }
+  if (familjenFontFacePromise) {
+    return familjenFontFacePromise;
+  }
+
+  // Verify whether @font-face in index.css already registered Familjen Grotesk
+  let alreadyDeclared = false;
+  document.fonts.forEach((face) => {
+    if (face.family.replace(/["']/g, '').trim() === 'Familjen Grotesk') {
+      alreadyDeclared = true;
+    }
+  });
+
+  if (alreadyDeclared) {
+    familjenFontFacePromise = Promise.resolve();
+    return familjenFontFacePromise;
+  }
+
+  const variableFace = new FontFace(
+    'Familjen Grotesk',
+    "url('/assets/FamiljenGrotesk-Variable.ttf') format('truetype')",
+    { weight: '400 700', style: 'normal', display: 'swap' },
+  );
+  familjenFontFacePromise = variableFace
+    .load()
+    .then((loaded) => {
+      document.fonts.add(loaded);
+    })
+    .catch(() => {
+      familjenFontFacePromise = null;
+    });
+
+  return familjenFontFacePromise;
+}
+
 export async function ensureFontsLoaded(): Promise<void> {
+  await ensureFamiljenVariableRegistered();
   await document.fonts.ready;
+  // Explicitly load Bold (700) for Headlines, Medium (500) for Sub-headlines, Regular (400) for Body Copy
   await Promise.all([
     document.fonts.load(`500 48px "Plus Jakarta Sans"`),
     document.fonts.load(`800 48px "Plus Jakarta Sans"`),
-    document.fonts.load(`500 26px "Familjen Grotesk"`),
-    document.fonts.load(`700 68px "Familjen Grotesk"`),
+    document.fonts.load(`${ABAD_BODY_WEIGHT} 18px "Familjen Grotesk"`),
+    document.fonts.load(`${ABAD_SUBHEADLINE_WEIGHT} 26px "Familjen Grotesk"`),
+    document.fonts.load(`${ABAD_HEADLINE_WEIGHT} 68px "Familjen Grotesk"`),
   ]);
   await document.fonts.ready;
 }
@@ -625,12 +1037,13 @@ export async function ensureFontsLoaded(): Promise<void> {
 export async function renderCampaignCanvas(
   canvas: HTMLCanvasElement,
   params: RenderParams,
-): Promise<void> {
+): Promise<AbadLogoPlacement> {
   const {
     layout,
     scheme,
     treatment,
     caption,
+    logoLang = 'id',
     originalPhoto,
     cutoutPhoto,
     cutoutMetrics,
@@ -653,7 +1066,7 @@ export async function renderCampaignCanvas(
     abadCenterX >= layout.photoPanel.x &&
     abadCenterX <= layout.photoPanel.x + layout.photoPanel.w;
   const abadBg = abadInPhotoPanel ? colors.photoPanelBg : colors.quotePanelBg;
-  const abadSrc = getAbadLogoSrc(abadBg);
+  const abadSrc = getAbadLogoSrc(abadBg, logoLang);
   const sjSrc = getSayaJakartaLogoSrc(colors.quotePanelBg);
 
   const [crestLogo, abadLogo, sjLogo] = await Promise.all([
@@ -666,7 +1079,16 @@ export async function renderCampaignCanvas(
   canvas.height = Math.round(layout.height * exportScale);
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) {
+    return {
+      logoBox: layout.abad,
+      clearSpaceX: 24,
+      safeZoneBox: layout.abad,
+      minWidthPx: ABAD_LOGO_MIN_WIDTH[logoLang],
+      lang: logoLang,
+      logoAssetSrc: abadSrc,
+    };
+  }
 
   ctx.save();
   ctx.scale(exportScale, exportScale);
@@ -785,26 +1207,52 @@ export async function renderCampaignCanvas(
     ctx.restore();
   }
 
-  // 5. Crest (top-left corner) + Optional Institution Logo + 5 Abad Logo (top-right corner)
-  const crestBoxDrawn = drawFittedLogo(ctx, crestLogo, layout.crest, 'left', 'top');
+  // 5. Top-right 5 Abad Logo (enforcing 221px min width & 1X safe zone) + Top-left Crest + Optional Institution Logo
+  const outerMargin = calculateOuterMargin(layout.width, layout.height);
+  const abadPlacement = drawAbadLogoWithGuardrails(ctx, abadLogo, {
+    x: layout.width - outerMargin,
+    y: outerMargin,
+    targetWidth: layout.abad.w,
+    targetHeight: layout.abad.h,
+    alignX: 'right',
+    alignY: 'top',
+    lang: logoLang,
+    canvasWidth: layout.width,
+    canvasHeight: layout.height,
+  });
+  abadPlacement.logoAssetSrc = abadSrc;
+
+  const crestBox: RectBox = {
+    x: Math.max(outerMargin, layout.crest.x),
+    y: Math.max(outerMargin, layout.crest.y),
+    w: layout.crest.w,
+    h: layout.crest.h,
+  };
+  const crestBoxDrawn = drawFittedLogo(ctx, crestLogo, crestBox, 'left', 'top');
   if (institutionLogo) {
     const instGap = Math.round(crestBoxDrawn.h * 0.28);
-    const instScale = crestBoxDrawn.h / institutionLogo.cropH;
+    const instX = crestBoxDrawn.x + crestBoxDrawn.w + instGap;
+    // Ensure optional institution logo never intrudes into the 5 Abad logo's 1X safe zone
+    const maxAllowedInstW = Math.max(36, abadPlacement.safeZoneBox.x - instX);
+    const instScale = Math.min(
+      crestBoxDrawn.h / institutionLogo.cropH,
+      maxAllowedInstW / institutionLogo.cropW,
+    );
     const instDrawW = institutionLogo.cropW * instScale;
+    const instDrawH = institutionLogo.cropH * instScale;
     drawFittedLogo(
       ctx,
       institutionLogo,
       {
-        x: crestBoxDrawn.x + crestBoxDrawn.w + instGap,
-        y: crestBoxDrawn.y,
+        x: instX,
+        y: crestBoxDrawn.y + (crestBoxDrawn.h - instDrawH) / 2,
         w: instDrawW,
-        h: crestBoxDrawn.h,
+        h: instDrawH,
       },
       'left',
       'top',
     );
   }
-  drawFittedLogo(ctx, abadLogo, layout.abad, 'right', 'top');
 
   // 6. Quote marks, caption, dash, Saya-Jakarta logo
   const quoteMarkHex = PALETTE[colors.quoteMarksColor];
@@ -847,6 +1295,7 @@ export async function renderCampaignCanvas(
   drawFittedLogo(ctx, sjLogo, layout.sjLogo, 'left', 'top');
 
   ctx.restore();
+  return abadPlacement;
 }
 
 // ============================================================================
@@ -859,10 +1308,22 @@ export interface AbadRenderParams {
   background: AbadBgKey;
   handColor: AbadHandColorKey;
   resonanceEnabled: boolean;
-  cropShape: AbadCropShapeId;
+  handPreset?: AbadHandPresetId;
+  cropShape?: AbadCropShapeId;
+  handScale?: AbadHandScaleId;
+  handPlacement?: AbadHandPlacementId;
+  flipHorizontal?: boolean;
   logoLang: AbadLogoLang;
+  recommendedLogoVariant?: 'color' | 'white' | null;
+  coBrandingSystem?: CoBrandingSystemId;
+  coBrandingLockup?: CoBrandingLockupId;
+  institutionLogo?: MeasuredLogo | null;
   headline: string;
   subheadline: string;
+  bodyCopy?: string;
+  headlineAlign?: CanvasTextAlign;
+  headlineRotationDeg?: number;
+  headlineLeadingMode?: 'ratio' | 'minus10pt';
   originalPhoto: HTMLImageElement | null;
   cutoutPhoto: HTMLImageElement | null;
   cutoutMetrics: SubjectMetrics | null;
@@ -880,6 +1341,39 @@ export interface AbadRenderResult {
   headlineFontSize: number;
   subheadlineFits: boolean;
   subheadlineLines: string[];
+  bodyFits: boolean;
+  bodyLines: string[];
+  logoPlacement: AbadLogoPlacement;
+}
+
+/**
+ * Pedoman Identitas Visual Sections 2.11–2.15:
+ * Locks headline leading strictly to 1.0 (or fontSize - 10pt when minus10pt mode is requested).
+ */
+export function getLockedHeadlineLeading(
+  fontSizePx: number,
+  mode: 'ratio' | 'minus10pt' = 'ratio',
+): number {
+  if (mode === 'minus10pt') {
+    return Math.max(fontSizePx * 0.78, fontSizePx - 10);
+  }
+  return fontSizePx * ABAD_HEADLINE_LINE_HEIGHT;
+}
+
+/**
+ * Pedoman Identitas Visual Sections 2.11–2.15:
+ * Strictly blocks right-aligned, centered, skewed, or rotated headlines.
+ */
+function enforceLockedHeadlineCanvasState(
+  ctx: CanvasRenderingContext2D,
+  exportScale: number,
+  _requestedAlign?: CanvasTextAlign,
+  _requestedRotationDeg?: number,
+): void {
+  ctx.setTransform(exportScale, 0, 0, exportScale, 0, 0);
+  ctx.textAlign = 'left';
+  ctx.direction = 'ltr';
+  ctx.textBaseline = 'top';
 }
 
 function wrapWordsToWidth(
@@ -924,9 +1418,12 @@ function fitAbadHeadline(
   ctx: CanvasRenderingContext2D,
   normalizedHeadline: string,
   spec: AbadSizeSpec,
+  outerMargin: number,
+  effectiveHeadlineY: number,
+  leadingMode: 'ratio' | 'minus10pt' = 'ratio',
 ): { lines: string[]; fontSize: number; fits: boolean } {
-  const { maxSize, minSize, w, y } = spec.headline;
-  const maxBottom = spec.height - spec.margin;
+  const { maxSize, minSize, w } = spec.headline;
+  const maxBottom = spec.height - outerMargin;
 
   if (!normalizedHeadline) {
     return { lines: [], fontSize: maxSize, fits: true };
@@ -935,7 +1432,8 @@ function fitAbadHeadline(
   for (let size = maxSize; size >= minSize; size -= 2) {
     ctx.font = `${ABAD_HEADLINE_WEIGHT} ${size}px ${ABAD_FONT_FAMILY}`;
     const { lines, hasOverflowingWord } = wrapWordsToWidth(ctx, normalizedHeadline, w);
-    const totalBottom = y + lines.length * size * ABAD_HEADLINE_LINE_HEIGHT;
+    const lineStep = getLockedHeadlineLeading(size, leadingMode);
+    const totalBottom = effectiveHeadlineY + lines.length * lineStep;
     const fits =
       lines.length <= ABAD_HEADLINE_MAX_LINES &&
       !hasOverflowingWord &&
@@ -982,23 +1480,6 @@ function sampleRegionIsLight(
   return sumLum / count >= 0.52;
 }
 
-function drawAbadLogoWithMinWidth(
-  ctx: CanvasRenderingContext2D,
-  logo: MeasuredLogo,
-  x: number,
-  y: number,
-  targetHeight: number,
-  minWidth: number,
-) {
-  let scale = targetHeight / logo.cropH;
-  if (logo.cropW * scale < minWidth) {
-    scale = minWidth / logo.cropW;
-  }
-  const drawW = logo.cropW * scale;
-  const drawH = logo.cropH * scale;
-  drawFittedLogo(ctx, logo, { x, y, w: drawW, h: drawH }, 'left', 'top');
-}
-
 export async function renderAbadCanvas(
   canvas: HTMLCanvasElement,
   params: AbadRenderParams,
@@ -1009,10 +1490,22 @@ export async function renderAbadCanvas(
     background,
     handColor,
     resonanceEnabled,
+    handPreset,
     cropShape,
+    handScale,
+    handPlacement = 'center',
+    flipHorizontal = false,
     logoLang,
+    recommendedLogoVariant = null,
+    coBrandingSystem = 'sistem-01',
+    coBrandingLockup = 'left',
+    institutionLogo = null,
     headline,
     subheadline,
+    bodyCopy = '',
+    headlineAlign,
+    headlineRotationDeg,
+    headlineLeadingMode = 'ratio',
     originalPhoto,
     cutoutPhoto,
     cutoutMetrics,
@@ -1026,17 +1519,53 @@ export async function renderAbadCanvas(
 
   await ensureFontsLoaded();
 
+  const outerMargin = sizeSpec.margin;
+  const specPrimaryLogoW =
+    coBrandingSystem === 'sistem-02'
+      ? sizeSpec.logoSpec.sistem02Width
+      : sizeSpec.logoSpec.sistem01Width;
+
+  // Auto-enforce all Chapter 3 ("Elemen Grafis") mandatory visual guardrails
+  const guardrails = resolveAbadGraphicGuardrails({
+    templateId,
+    sizeSpec,
+    handPreset: handPreset ?? cropShape ?? 'full',
+    handScale,
+    handPlacement,
+    flipHorizontal,
+    resonanceRequested: resonanceEnabled,
+  });
+  const handTransform = computeAbadHandTransform({ sizeSpec, guardrails });
+  const handPath = createTransformedAbadHandPath(handTransform);
+
   canvas.width = Math.round(sizeSpec.width * exportScale);
   canvas.height = Math.round(sizeSpec.height * exportScale);
 
   const ctx = canvas.getContext('2d');
   if (!ctx) {
+    const fallbackBox: RectBox = {
+      x: outerMargin,
+      y: outerMargin,
+      w: specPrimaryLogoW,
+      h: sizeSpec.logo.height,
+    };
     return {
       headlineFits: true,
       headlineLines: [],
       headlineFontSize: sizeSpec.headline.maxSize,
       subheadlineFits: true,
       subheadlineLines: [],
+      bodyFits: true,
+      bodyLines: [],
+      logoPlacement: {
+        logoBox: fallbackBox,
+        clearSpaceX: 24,
+        safeZoneBox: fallbackBox,
+        minWidthPx: specPrimaryLogoW,
+        lang: logoLang,
+        coBrandingSystem,
+        coBrandingLockup,
+      },
     };
   }
 
@@ -1045,41 +1574,110 @@ export async function renderAbadCanvas(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  // 1. Base background (strictly white #FFFFFF or ink #0C121D)
-  ctx.fillStyle = PALETTE[background];
+  // 1. Base background (strictly White #FFFFFF or Dark #0C121D — Sections 2.2, 2.7, 3.3)
+  const strictBgHex = resolveStrictAbadBackgroundHex(background);
+  ctx.fillStyle = strictBgHex;
   ctx.fillRect(0, 0, sizeSpec.width, sizeSpec.height);
 
-  const handHex = PALETTE[handColor];
-  const minLogoW = ABAD_LOGO_MIN_WIDTH[logoLang];
+  // Graphic accent strictly restricted to the 5 official palette colors at 100% opacity (no tiling, no alpha reduction)
+  const handHex = resolveStrictAbadAccentHex(handColor);
+  let logoPlacement: AbadLogoPlacement;
 
   if (templateId === 'H1' || templateId === 'H2') {
-    const handPath = createScaledHandPath(sizeSpec.handBox);
+    // 2. Exact 5-Ring Resonance Graphic ("Grafis Resonansi", Sections 3.4–3.9 & 3.16):
+    // Automatically disabled & hidden on photographic backgrounds (H3), photo-mask mode (H2),
+    // or whenever any cropped hand preset (Presets 2, 3, or 4) is active.
+    if (guardrails.effectiveResonance && !handTransform.isCropped) {
+      const refShorter = Math.min(sizeSpec.width, sizeSpec.height);
+      const refScale = refShorter / ABAD_RESONANCE.baseCanvasWidth;
+      const stepOffset = ABAD_RESONANCE.baseOffsetPx * refScale;
+      const outlines = buildResonanceOutlines(
+        handTransform.unrotatedBox,
+        stepOffset,
+        handTransform.flipHorizontal,
+      );
 
-    // 2. Optional resonance lines behind the hand (never over a photo or without the hand)
-    if (resonanceEnabled) {
-      const widthScale = sizeSpec.width / ABAD_RESONANCE.baseCanvasWidth;
-      const stepOffset = ABAD_RESONANCE.baseOffsetPx * widthScale;
-      const outlines = buildResonanceOutlines(sizeSpec.handBox, stepOffset);
-
-      ctx.save();
-      ctx.strokeStyle = getAbadResonanceHex(handColor, background);
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = ABAD_RESONANCE.strokePx * widthScale;
-      for (const outline of outlines) {
-        ctx.stroke(outline);
+      if (outlines.length === ABAD_RESONANCE.count) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
+        ctx.clip();
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = getAbadResonanceHex(handColor, background);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = ABAD_RESONANCE.strokePx * refScale;
+        for (let idx = 0; idx < ABAD_RESONANCE.count; idx++) {
+          ctx.stroke(outlines[idx]);
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
 
-    // 3. Solid hand in chosen colour (never tiled, never transparent)
+    // 3. Solid inner simplified 5-finger Hand Silhouette at 100% opacity (NEVER outline-only, NEVER tiled, NEVER <100% opacity)
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
+    ctx.clip();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = handHex;
     ctx.fill(handPath);
     ctx.restore();
 
-    // 4. Subject / Photo
-    if (templateId === 'H1') {
+    // 4. Subject / Photo (including Chapter 5 Event ID Card 35×60 mm photo slot when defined)
+    if (sizeSpec.photoSlotBox && templateId === 'H1') {
+      const slot = sizeSpec.photoSlotBox;
+      const activePhoto = cutoutPhoto ?? originalPhoto;
+      if (activePhoto && activePhoto.naturalWidth > 0 && activePhoto.naturalHeight > 0) {
+        const imgW = activePhoto.naturalWidth;
+        const imgH = activePhoto.naturalHeight;
+        const gradedPhoto = getFilteredPhotoSource(activePhoto, photoFilter, photoFilterIntensity);
+
+        if (cutoutPhoto) {
+          const metrics = cutoutMetrics ?? computeSubjectMetrics(cutoutPhoto);
+          const baseScale = (slot.h * 0.94) / metrics.height;
+          const scale = baseScale * photoScale;
+          const subjCenterX = (metrics.left + metrics.right) / 2;
+          const drawW = imgW * scale;
+          const drawH = imgH * scale;
+          const drawX = slot.x + slot.w / 2 - subjCenterX * scale + photoOffsetX;
+          const drawY = slot.y + slot.h - metrics.bottom * scale + photoOffsetY;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(slot.x, slot.y, slot.w, slot.h);
+          ctx.clip();
+          ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
+          ctx.restore();
+        } else {
+          const baseScale = Math.max(slot.w / imgW, slot.h / imgH);
+          const scale = baseScale * photoScale;
+          const drawW = imgW * scale;
+          const drawH = imgH * scale;
+          const drawX = slot.x + (slot.w - drawW) / 2 + photoOffsetX;
+          const drawY = slot.y + (slot.h - drawH) / 2 + photoOffsetY;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(slot.x, slot.y, slot.w, slot.h);
+          ctx.clip();
+          ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
+          ctx.restore();
+        }
+      }
+
+      // Crisp 35×60 mm ID Card photo slot border in active official accent hex
+      ctx.save();
+      ctx.strokeStyle = handHex;
+      ctx.lineWidth = 4;
+      if (!activePhoto) {
+        ctx.setLineDash([14, 10]);
+      }
+      ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
+      ctx.restore();
+    } else if (templateId === 'H1') {
       const activePhoto = cutoutPhoto ?? originalPhoto;
       if (activePhoto && activePhoto.naturalWidth > 0 && activePhoto.naturalHeight > 0) {
         const imgW = activePhoto.naturalWidth;
@@ -1087,71 +1685,114 @@ export async function renderAbadCanvas(
         const metrics = cutoutMetrics ?? computeSubjectMetrics(activePhoto);
         const gradedPhoto = getFilteredPhotoSource(activePhoto, photoFilter, photoFilterIntensity);
 
-        const baseScale = (ABAD_H1_CUTOUT_HEIGHT_RATIO * sizeSpec.handBox.h) / metrics.height;
-        const scale = baseScale * photoScale;
-        const subjCenterX = (metrics.left + metrics.right) / 2;
+        if (!handTransform.isCropped) {
+          // Uncropped Full Silhouette (0°): Subject stands in front with upper pop-out and lower hand contour clip
+          const box = handTransform.unrotatedBox;
+          const baseScale = (ABAD_H1_CUTOUT_HEIGHT_RATIO * box.h) / metrics.height;
+          const scale = baseScale * photoScale;
+          const subjCenterX = (metrics.left + metrics.right) / 2;
 
-        const drawW = imgW * scale;
-        const drawH = imgH * scale;
-        const drawX =
-          sizeSpec.handBox.x + sizeSpec.handBox.w / 2 - subjCenterX * scale + photoOffsetX;
-        const drawY =
-          sizeSpec.handBox.y + sizeSpec.handBox.h - metrics.bottom * scale + photoOffsetY;
+          const drawW = imgW * scale;
+          const drawH = imgH * scale;
+          const drawX = box.x + box.w / 2 - subjCenterX * scale + photoOffsetX;
+          const drawY = box.y + box.h - metrics.bottom * scale + photoOffsetY;
 
-        const splitY = Math.round(
-          sizeSpec.handBox.y + ABAD_H1_CLIP_SPLIT_RATIO * sizeSpec.handBox.h,
-        );
+          const splitY = Math.round(box.y + ABAD_H1_CLIP_SPLIT_RATIO * box.h);
 
-        // Above 55% down the hand box: draw whole cut-out
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, sizeSpec.width, splitY);
-        ctx.clip();
-        ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
-        ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, sizeSpec.width, splitY);
+          ctx.clip();
+          ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
+          ctx.restore();
 
-        // Below 55% down the hand box: clip cut-out to the hand path
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, splitY, sizeSpec.width, sizeSpec.height - splitY);
-        ctx.clip();
-        ctx.clip(handPath);
-        ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
-        ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, splitY, sizeSpec.width, sizeSpec.height - splitY);
+          ctx.clip();
+          ctx.clip(handPath);
+          ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
+          ctx.restore();
+        } else {
+          // Cropped Hand Presets (Presets 2, 3, 4): Guardrail — NEVER apply photo masking inside a cropped hand!
+          // Render cut-out subject unmasked in front of the solid cropped hand graphic.
+          const targetSubjH = sizeSpec.height * 0.56;
+          const baseScale = targetSubjH / metrics.height;
+          const scale = baseScale * photoScale;
+          const subjCenterX = (metrics.left + metrics.right) / 2;
+          const drawW = imgW * scale;
+          const drawH = imgH * scale;
+          const drawX = sizeSpec.width * 0.5 - subjCenterX * scale + photoOffsetX;
+          const anchorBottomY = Math.min(sizeSpec.headline.y - 28, sizeSpec.height * 0.78);
+          const drawY = anchorBottomY - metrics.bottom * scale + photoOffsetY;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
+          ctx.clip();
+          ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
+          ctx.restore();
+        }
       }
     } else {
-      // H2: Photo cover-fitted to the hand box and clipped to the hand path (no background removal)
-      if (originalPhoto && originalPhoto.naturalWidth > 0 && originalPhoto.naturalHeight > 0) {
+      // H2: Photo cover-fitted and masked ONLY inside the full, uncropped hand silhouette (0°)
+      // (guardrails.effectivePreset is strictly locked to 'full' for H2)
+      if (
+        !handTransform.isCropped &&
+        originalPhoto &&
+        originalPhoto.naturalWidth > 0 &&
+        originalPhoto.naturalHeight > 0
+      ) {
+        const box = handTransform.unrotatedBox;
         const imgW = originalPhoto.naturalWidth;
         const imgH = originalPhoto.naturalHeight;
         const gradedPhoto = getFilteredPhotoSource(originalPhoto, photoFilter, photoFilterIntensity);
-        const baseScale = Math.max(sizeSpec.handBox.w / imgW, sizeSpec.handBox.h / imgH);
+        const baseScale = Math.max(box.w / imgW, box.h / imgH);
         const scale = baseScale * photoScale;
         const drawW = imgW * scale;
         const drawH = imgH * scale;
-        const drawX = sizeSpec.handBox.x + (sizeSpec.handBox.w - drawW) / 2 + photoOffsetX;
-        const drawY = sizeSpec.handBox.y + (sizeSpec.handBox.h - drawH) / 2 + photoOffsetY;
+        const drawX = box.x + (box.w - drawW) / 2 + photoOffsetX;
+        const drawY = box.y + (box.h - drawH) / 2 + photoOffsetY;
 
         ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
+        ctx.clip();
         ctx.clip(handPath);
         ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
         ctx.restore();
       }
     }
 
-    // 5. Logo top-left
-    const logoVariant = getAbadLogoVariantOnBackground(background);
-    const logo = await loadMeasuredLogo(getAbadFamilyLogoSrc(logoVariant, logoLang));
-    drawAbadLogoWithMinWidth(
-      ctx,
-      logo,
-      sizeSpec.logo.x,
-      sizeSpec.logo.y,
-      sizeSpec.logo.height,
-      minLogoW,
+    // 5. Header Logo Lockup (Sistem 01 Standalone vs Sistem 02 Co-Branding with 1X safe zone)
+    const sampleCenterX =
+      coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center'
+        ? sizeSpec.width * 0.5
+        : Math.max(outerMargin, sizeSpec.logo.x) + specPrimaryLogoW * 0.5;
+    const sampleCenterY = Math.max(outerMargin, sizeSpec.logo.y) + sizeSpec.logo.height * 0.5;
+    const logoCenterInHand = ctx.isPointInPath(
+      handPath,
+      sampleCenterX * exportScale,
+      sampleCenterY * exportScale,
     );
+    const logoVariant = logoCenterInHand
+      ? getAbadLogoVariantOnShape(handColor)
+      : getAbadLogoVariantOnBackground(background);
+    const logoAssetSrc = getAbadFamilyLogoSrc(logoVariant, logoLang);
+    const abadLogo = await loadMeasuredLogo(logoAssetSrc);
+    logoPlacement = await drawAbadCoBrandedHeader(ctx, {
+      abadLogo,
+      partnerLogo: institutionLogo,
+      sizeSpec,
+      logoLang,
+      coBrandingSystem,
+      coBrandingLockup,
+    });
+    logoPlacement.logoVariant = logoVariant;
+    logoPlacement.logoAssetSrc = logoAssetSrc;
   } else {
-    // H3: Full-bleed photo cover-fitted to canvas + one crop shape (bottomBand or topBand)
+    // H3: Full-bleed photographic background + solid 100%-opacity Graphic Hand preset on top
+    // CRITICAL GUARDRAIL: Resonance rings are strictly disabled & never rendered on H3.
     if (originalPhoto && originalPhoto.naturalWidth > 0 && originalPhoto.naturalHeight > 0) {
       const imgW = originalPhoto.naturalWidth;
       const imgH = originalPhoto.naturalHeight;
@@ -1171,97 +1812,159 @@ export async function renderAbadCanvas(
       ctx.restore();
     }
 
-    // Determine logo variant if bottomBand (logo sits on top-left of photo before crop shape is drawn)
-    let h3LogoVariant: AbadLogoVariant;
-    if (cropShape === 'topBand') {
-      h3LogoVariant = getAbadLogoVariantOnShape(handColor);
-    } else if (originalPhoto) {
-      const approxW = Math.max(
-        minLogoW,
-        sizeSpec.logo.height * (logoLang === 'en' ? 2.04 : 1.79),
-      );
-      const isLightPhoto = sampleRegionIsLight(
-        ctx,
-        sizeSpec.logo.x,
-        sizeSpec.logo.y,
-        approxW,
-        sizeSpec.logo.height,
-        exportScale,
-      );
-      h3LogoVariant = isLightPhoto ? 'color' : 'white';
-    } else {
-      h3LogoVariant = getAbadLogoVariantOnBackground(background);
-    }
-
-    // Draw crop shape on top, clipped to canvas
-    const shapeDef = ABAD_CROP_SHAPES.shapes[cropShape];
-    const shapeScale = sizeSpec.width / ABAD_CROP_SHAPES.viewBoxW;
-    const shiftY =
-      shapeDef.anchor === 'top' ? 0 : sizeSpec.height - ABAD_CROP_SHAPES.viewBoxH * shapeScale;
-
+    // Draw simplified 5-finger solid hand silhouette at 100% opacity (strictly restricted to legal presets)
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, sizeSpec.width, sizeSpec.height);
     ctx.clip();
-    ctx.translate(0, shiftY);
-    ctx.scale(shapeScale, shapeScale);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = handHex;
-    ctx.fill(new Path2D(shapeDef.d));
+    ctx.fill(handPath);
     ctx.restore();
 
-    // Draw logo top-left
-    const logo = await loadMeasuredLogo(getAbadFamilyLogoSrc(h3LogoVariant, logoLang));
-    drawAbadLogoWithMinWidth(
-      ctx,
-      logo,
-      sizeSpec.logo.x,
-      sizeSpec.logo.y,
-      sizeSpec.logo.height,
-      minLogoW,
+    const logoProbeX =
+      coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center'
+        ? (sizeSpec.width - specPrimaryLogoW) / 2
+        : Math.max(outerMargin, sizeSpec.logo.x);
+    const logoProbeY = Math.max(outerMargin, sizeSpec.logo.y);
+    const logoOverHand = ctx.isPointInPath(
+      handPath,
+      (logoProbeX + specPrimaryLogoW * 0.5) * exportScale,
+      (logoProbeY + sizeSpec.logo.height * 0.5) * exportScale,
     );
+
+    let h3LogoVariant: AbadLogoVariant;
+    if (logoOverHand) {
+      h3LogoVariant = getAbadLogoVariantOnShape(handColor);
+    } else if (originalPhoto) {
+      if (recommendedLogoVariant === 'color' || recommendedLogoVariant === 'white') {
+        h3LogoVariant = recommendedLogoVariant;
+      } else {
+        const isLightPhoto = sampleRegionIsLight(
+          ctx,
+          logoProbeX,
+          logoProbeY,
+          specPrimaryLogoW,
+          sizeSpec.logo.height,
+          exportScale,
+        );
+        h3LogoVariant = isLightPhoto ? 'color' : 'white';
+      }
+    } else {
+      h3LogoVariant = getAbadLogoVariantOnBackground(background);
+    }
+
+    const h3LogoSrc = getAbadFamilyLogoSrc(h3LogoVariant, logoLang);
+    const abadLogo = await loadMeasuredLogo(h3LogoSrc);
+    logoPlacement = await drawAbadCoBrandedHeader(ctx, {
+      abadLogo,
+      partnerLogo: institutionLogo,
+      sizeSpec,
+      logoLang,
+      coBrandingSystem,
+      coBrandingLockup,
+    });
+    logoPlacement.logoVariant = h3LogoVariant;
+    logoPlacement.logoAssetSrc = h3LogoSrc;
   }
 
-  // 6. Headline & Sub-headline (Familjen Grotesk, sentence case, left aligned)
-  const normalizedHeadline = toAbadSentenceCase(headline);
-  const normalizedSubheadline = toAbadSentenceCase(subheadline);
+  // 6. Typography Enforcement (Sections 2.11–2.15):
+  // - Familjen Grotesk Bold (700) for Headlines, Medium (500) for Sub-headlines, Regular (400) for Body Copy
+  // - Sentence Case enforced, "Lima Abad" -> "5 Abad", ALL CAPS & all-lowercase blocked
+  // - Right-aligned & rotated headlines strictly blocked; leading locked to 1.0 (or fontSize - 10pt)
+  const normalizedHeadline = sanitizeBrandSentenceCase(headline, { preserveLineBreaks: true });
+  const normalizedSubheadline = sanitizeBrandSentenceCase(subheadline, { preserveLineBreaks: true });
+  const normalizedBodyCopy = sanitizeBrandSentenceCase(bodyCopy, { preserveLineBreaks: true });
+
+  const safeTextMinY = logoPlacement.safeZoneBox.y + logoPlacement.safeZoneBox.h;
+  const headlineX = Math.max(outerMargin, sizeSpec.headline.x);
+  const headlineY = Math.max(safeTextMinY, sizeSpec.headline.y);
 
   let textHex: string;
   if (templateId === 'H3') {
-    textHex =
-      cropShape === 'bottomBand' ? getAbadHeadlineHexOnBand(handColor) : PALETTE.white;
+    const sampleH = Math.max(48, Math.min(180, sizeSpec.height - outerMargin - headlineY));
+    const isLightUnderHeadline = sampleRegionIsLight(
+      ctx,
+      headlineX,
+      headlineY,
+      sizeSpec.headline.w,
+      sampleH,
+      exportScale,
+    );
+    textHex = isLightUnderHeadline ? PALETTE.ink : PALETTE.white;
   } else {
     textHex = getAbadHeadlineHexOnBg(background);
   }
 
-  const headlineFit = fitAbadHeadline(ctx, normalizedHeadline, sizeSpec);
+  const headlineFit = fitAbadHeadline(
+    ctx,
+    normalizedHeadline,
+    sizeSpec,
+    outerMargin,
+    headlineY,
+    headlineLeadingMode,
+  );
 
   ctx.save();
+  enforceLockedHeadlineCanvasState(ctx, exportScale, headlineAlign, headlineRotationDeg);
   ctx.fillStyle = textHex;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
 
+  let headlineRenderedBottom = headlineY;
   if (headlineFit.lines.length > 0) {
     ctx.font = `${ABAD_HEADLINE_WEIGHT} ${headlineFit.fontSize}px ${ABAD_FONT_FAMILY}`;
-    const lineStep = headlineFit.fontSize * ABAD_HEADLINE_LINE_HEIGHT;
+    const lineStep = getLockedHeadlineLeading(headlineFit.fontSize, headlineLeadingMode);
     headlineFit.lines.forEach((line, idx) => {
-      ctx.fillText(line, sizeSpec.headline.x, sizeSpec.headline.y + idx * lineStep);
+      ctx.fillText(line, headlineX, headlineY + idx * lineStep);
     });
+    headlineRenderedBottom = headlineY + headlineFit.lines.length * lineStep;
   }
 
   let subheadlineLines: string[] = [];
   let subheadlineFits = true;
+  const subX = Math.max(outerMargin, sizeSpec.subheadline.x);
+  const subMaxW = Math.min(sizeSpec.subheadline.w, sizeSpec.width - outerMargin - subX);
+  let nextRightColY = sizeSpec.stackSubheadlineBelowHeadline
+    ? Math.max(
+        safeTextMinY,
+        headlineFit.lines.length > 0
+          ? headlineRenderedBottom + Math.round(sizeSpec.subheadline.size * 0.35)
+          : sizeSpec.headline.y,
+      )
+    : Math.max(safeTextMinY, sizeSpec.subheadline.y);
+
   if (normalizedSubheadline) {
     const subSize = sizeSpec.subheadline.size;
     ctx.font = `${ABAD_SUBHEADLINE_WEIGHT} ${subSize}px ${ABAD_FONT_FAMILY}`;
-    const wrappedSub = wrapWordsToWidth(ctx, normalizedSubheadline, sizeSpec.subheadline.w);
+    const wrappedSub = wrapWordsToWidth(ctx, normalizedSubheadline, subMaxW);
     subheadlineLines = wrappedSub.lines;
     const subLineStep = subSize * ABAD_SUBHEADLINE_LINE_HEIGHT;
-    const subBottom = sizeSpec.subheadline.y + subheadlineLines.length * subLineStep;
+    const subBottom = nextRightColY + subheadlineLines.length * subLineStep;
     subheadlineFits =
-      !wrappedSub.hasOverflowingWord && subBottom <= sizeSpec.height - sizeSpec.margin + 0.5;
+      !wrappedSub.hasOverflowingWord && subBottom <= sizeSpec.height - outerMargin + 0.5;
 
     subheadlineLines.forEach((line, idx) => {
-      ctx.fillText(line, sizeSpec.subheadline.x, sizeSpec.subheadline.y + idx * subLineStep);
+      ctx.fillText(line, subX, nextRightColY + idx * subLineStep);
+    });
+    nextRightColY = subBottom + sizeSpec.body.gapTop;
+  }
+
+  let bodyLines: string[] = [];
+  let bodyFits = true;
+  if (normalizedBodyCopy) {
+    const bodyX = Math.max(outerMargin, sizeSpec.body.x);
+    const bodyMaxW = Math.min(sizeSpec.body.w, sizeSpec.width - outerMargin - bodyX);
+    const bodySize = sizeSpec.body.size;
+    ctx.font = `${ABAD_BODY_WEIGHT} ${bodySize}px ${ABAD_FONT_FAMILY}`;
+    const wrappedBody = wrapWordsToWidth(ctx, normalizedBodyCopy, bodyMaxW);
+    bodyLines = wrappedBody.lines;
+    const bodyLineStep = bodySize * ABAD_BODY_LINE_HEIGHT;
+    const bodyBottom = nextRightColY + bodyLines.length * bodyLineStep;
+    bodyFits =
+      !wrappedBody.hasOverflowingWord && bodyBottom <= sizeSpec.height - outerMargin + 0.5;
+
+    bodyLines.forEach((line, idx) => {
+      ctx.fillText(line, bodyX, nextRightColY + idx * bodyLineStep);
     });
   }
 
@@ -1274,5 +1977,8 @@ export async function renderAbadCanvas(
     headlineFontSize: headlineFit.fontSize,
     subheadlineFits,
     subheadlineLines,
+    bodyFits,
+    bodyLines,
+    logoPlacement,
   };
 }

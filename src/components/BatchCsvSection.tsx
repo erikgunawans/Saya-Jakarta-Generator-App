@@ -13,6 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AbadBgKey,
+  AbadHandColorKey,
+  AbadLogoLang,
+  AbadSizeId,
+  AbadTemplateId,
+  CoBrandingLockupId,
+  CoBrandingSystemId,
   LayoutId,
   PHOTO_FILTERS,
   PaletteKey,
@@ -31,7 +38,7 @@ import {
   evaluateBatchRows,
   parseBatchCsv,
 } from '../utils/batchCsv';
-import { MeasuredLogo, renderCampaignCanvas } from '../utils/renderer';
+import { MeasuredLogo, renderAbadCanvas, renderCampaignCanvas } from '../utils/renderer';
 import {
   SubjectMetrics,
   computeSubjectMetrics,
@@ -46,23 +53,43 @@ const SWATCH_BG_CLASS: Record<PaletteKey, string> = {
   green: 'bg-[#05D1A8]',
   ink: 'bg-[#0C121D]',
   purple: 'bg-[#9777C9]',
-  yellow: 'bg-[#F7CC00]',
+  yellow: 'bg-[#F8CC00]',
   white: 'bg-[#FFFFFF]',
 };
+
+export type BatchPreviewPayload =
+  | {
+      kind: 'saya-jakarta';
+      photoSource: NonNullable<ResolvedPhotoSource>;
+      captionRaw: string;
+      layoutId: LayoutId;
+      schemeId: SchemeId;
+      treatment: TreatmentId;
+      photoFilter?: PhotoFilterId;
+    }
+  | {
+      kind: '5-abad';
+      photoSource: NonNullable<ResolvedPhotoSource>;
+      headline: string;
+      subheadline: string;
+      sizeId: AbadSizeId;
+      templateId: AbadTemplateId;
+      background: AbadBgKey;
+      handColor: AbadHandColorKey;
+      coBrandingSystem: CoBrandingSystemId;
+      coBrandingLockup: CoBrandingLockupId;
+      photoFilter?: PhotoFilterId;
+    };
 
 interface BatchCsvSectionProps {
   sectionRef?: React.RefObject<HTMLElement | null>;
   defaultTreatment: TreatmentId;
   defaultPhotoFilter: PhotoFilterId;
+  defaultCoBrandingSystem?: CoBrandingSystemId;
+  defaultCoBrandingLockup?: CoBrandingLockupId;
+  defaultAbadLogoLang?: AbadLogoLang;
   institutionLogo: MeasuredLogo | null;
-  onPreviewRow: (params: {
-    photoSource: NonNullable<ResolvedPhotoSource>;
-    captionRaw: string;
-    layoutId: LayoutId;
-    schemeId: SchemeId;
-    treatment: TreatmentId;
-    photoFilter?: PhotoFilterId;
-  }) => void;
+  onPreviewRow: (params: BatchPreviewPayload) => void;
 }
 
 interface CachedPhotoAssets {
@@ -180,6 +207,9 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
   sectionRef,
   defaultTreatment,
   defaultPhotoFilter,
+  defaultCoBrandingSystem = 'sistem-01',
+  defaultCoBrandingLockup = 'left',
+  defaultAbadLogoLang = 'id',
   institutionLogo,
   onPreviewRow,
 }) => {
@@ -231,7 +261,14 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
   }, [csvRows, uploadedPhotos, batchTreatment, rowFileOverrides]);
 
   const readyRows = useMemo(
-    () => evaluatedRows.filter((item) => item.isReady && item.row.layout && item.row.scheme && item.photoSource),
+    () =>
+      evaluatedRows.filter((item) => {
+        if (!item.isReady || !item.photoSource) return false;
+        if (item.row.rowKind === '5-abad') {
+          return Boolean(item.row.abadSize && item.row.abadScheme);
+        }
+        return Boolean(item.row.layout && item.row.scheme);
+      }),
     [evaluatedRows],
   );
 
@@ -386,19 +423,30 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         }
 
         const item = readyRows[i];
-        const layout = item.row.layout!;
-        const scheme = item.row.scheme!;
+        const isAbadRow = item.row.rowKind === '5-abad';
         const photoSource = item.photoSource!;
         const effTreatment = item.effectiveTreatment;
+        const effAbadTemplate = item.effectiveAbadTemplate;
 
-        const pngFilename = buildBatchPngFilename(
-          item.row.rowIndex,
-          csvRows.length,
-          layout.id,
-          scheme.id,
-          item.row.photoFile,
-          usedFilenames,
-        );
+        const pngFilename = isAbadRow
+          ? buildBatchPngFilename(
+              item.row.rowIndex,
+              csvRows.length,
+              item.row.abadSize!.csvCode,
+              item.row.abadScheme!.code,
+              item.row.photoFile,
+              usedFilenames,
+              '5abad-jakarta',
+            )
+          : buildBatchPngFilename(
+              item.row.rowIndex,
+              csvRows.length,
+              item.row.layout!.id,
+              item.row.scheme!.id,
+              item.row.photoFile,
+              usedFilenames,
+              'saya-jakarta',
+            );
 
         setExportProgress({
           current: i + 1,
@@ -414,17 +462,21 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
 
         let cutoutImg: HTMLImageElement | null = null;
         let cutoutMetrics: SubjectMetrics | null = null;
+        const needsCutout = isAbadRow
+          ? effAbadTemplate === 'H1'
+          : effTreatment === 'A' || effTreatment === 'B';
+        const cutoutMode: 'A' | 'B' = !isAbadRow && effTreatment === 'B' ? 'B' : 'A';
 
-        if (effTreatment === 'A' || effTreatment === 'B') {
-          let cachedCutout = photoAssets.cutoutByMode[effTreatment];
+        if (needsCutout) {
+          let cachedCutout = photoAssets.cutoutByMode[cutoutMode];
           if (!cachedCutout) {
             cachedCutout = await computeCutoutForBatch(
               photoAssets.originalImg,
               photoAssets.file,
-              effTreatment,
+              cutoutMode,
               preferDeviceOnly,
             );
-            photoAssets.cutoutByMode[effTreatment] = cachedCutout;
+            photoAssets.cutoutByMode[cutoutMode] = cachedCutout;
           }
           cutoutImg = cachedCutout.cutoutImg;
           cutoutMetrics = cachedCutout.cutoutMetrics;
@@ -436,22 +488,55 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         }
 
         const offCanvas = document.createElement('canvas');
-        await renderCampaignCanvas(offCanvas, {
-          layout,
-          scheme,
-          treatment: effTreatment,
-          caption: item.row.parsedCaption,
-          originalPhoto: photoAssets.originalImg,
-          cutoutPhoto: cutoutImg,
-          cutoutMetrics,
-          institutionLogo,
-          photoOffsetX: 0,
-          photoOffsetY: 0,
-          photoScale: 1,
-          photoFilter: batchPhotoFilter,
-          photoFilterIntensity: 100,
-          exportScale,
-        });
+        if (isAbadRow) {
+          const sizeSpec = item.row.abadSize!;
+          const abadScheme = item.row.abadScheme!;
+          const maxSide = Math.max(sizeSpec.width, sizeSpec.height);
+          // Clamp ultra-large OOH 2x renders safely within browser 10,000px canvas ceiling
+          const safeScale =
+            exportScale === 2 && maxSide * 2 > 10000 ? Math.max(1, 10000 / maxSide) : exportScale;
+
+          await renderAbadCanvas(offCanvas, {
+            templateId: effAbadTemplate,
+            sizeSpec,
+            background: abadScheme.background,
+            handColor: abadScheme.handColor,
+            resonanceEnabled: effAbadTemplate === 'H1',
+            handPreset: effAbadTemplate === 'H3' ? 'halfRight' : 'full',
+            logoLang: defaultAbadLogoLang,
+            coBrandingSystem: item.row.coBrandingSystemOverride ?? defaultCoBrandingSystem,
+            coBrandingLockup: item.row.coBrandingLockupOverride ?? defaultCoBrandingLockup,
+            institutionLogo,
+            headline: item.row.abadHeadline,
+            subheadline: item.row.abadSubheadline,
+            originalPhoto: photoAssets.originalImg,
+            cutoutPhoto: cutoutImg,
+            cutoutMetrics,
+            photoOffsetX: 0,
+            photoOffsetY: 0,
+            photoScale: 1,
+            photoFilter: batchPhotoFilter,
+            photoFilterIntensity: 100,
+            exportScale: safeScale,
+          });
+        } else {
+          await renderCampaignCanvas(offCanvas, {
+            layout: item.row.layout!,
+            scheme: item.row.scheme!,
+            treatment: effTreatment,
+            caption: item.row.parsedCaption,
+            originalPhoto: photoAssets.originalImg,
+            cutoutPhoto: cutoutImg,
+            cutoutMetrics,
+            institutionLogo,
+            photoOffsetX: 0,
+            photoOffsetY: 0,
+            photoScale: 1,
+            photoFilter: batchPhotoFilter,
+            photoFilterIntensity: 100,
+            exportScale,
+          });
+        }
 
         const pngBlob = await new Promise<Blob | null>((resolve) =>
           offCanvas.toBlob(resolve, 'image/png'),
@@ -473,7 +558,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
       }
 
       const zipBlob = createZipBlob(zipEntries);
-      const zipFilename = `saya-jakarta_batch_${getFormattedDate()}${exportScale === 2 ? '_2x' : ''}.zip`;
+      const zipFilename = `5abad-jakarta_batch_${getFormattedDate()}${exportScale === 2 ? '_2x' : ''}.zip`;
       const zipUrl = URL.createObjectURL(zipBlob);
       const link = document.createElement('a');
       link.href = zipUrl;
@@ -520,15 +605,23 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
-            Ekspor Batch CSV ke ZIP (Saya … Jakarta)
+            Ekspor Batch CSV ke ZIP (Saya … Jakarta &amp; Multi-Format 5 Abad Jakarta)
           </h2>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
             Unggah berkas CSV dengan kolom{' '}
             <code className="font-mono text-[11px] font-semibold text-neutral-900 dark:text-neutral-200">
               photo_file, caption, layout, scheme
             </code>{' '}
-            beserta berkas foto yang dirujuk untuk mengekspor satu berkas PNG per baris sekaligus
-            dalam satu arsip ZIP.
+            (mendukung <code className="font-mono text-[11px]">L1–S1</code> maupun seluruh format Bab
+            4 &amp; 5 seperti <code className="font-mono text-[11px]">IG_FEED</code>,{' '}
+            <code className="font-mono text-[11px]">BANNER_2X1–5X1</code>,{' '}
+            <code className="font-mono text-[11px]">POSTER_A4/A3</code>,{' '}
+            <code className="font-mono text-[11px]">VBANNER_1X2–1X5</code>,{' '}
+            <code className="font-mono text-[11px]">ID_CARD</code>,{' '}
+            <code className="font-mono text-[11px]">TOTEBAG</code>,{' '}
+            <code className="font-mono text-[11px]">MUG</code>,{' '}
+            <code className="font-mono text-[11px]">TUMBLER</code>,{' '}
+            <code className="font-mono text-[11px]">EMONEY</code>) untuk mengunduh ZIP sekaligus.
           </p>
         </div>
 
@@ -751,22 +844,46 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                       </td>
 
                       <td className="max-w-md px-3 py-2.5">
-                        <div className="font-medium text-neutral-900 dark:text-neutral-100">
-                          {row.parsedCaption.fullText}
-                        </div>
-                        <div
-                          className={`mt-0.5 text-[11px] tabular-nums ${
-                            row.parsedCaption.isOverLimit
-                              ? 'text-[#FC482E]'
-                              : 'text-neutral-500 dark:text-neutral-400'
-                          }`}
-                        >
-                          {row.parsedCaption.wordCount} / {WORD_LIMIT} kata
-                        </div>
+                        {row.rowKind === '5-abad' ? (
+                          <>
+                            <div className="font-medium text-neutral-900 dark:text-neutral-100">
+                              {row.abadHeadline || '—'}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              {row.abadSubheadline
+                                ? `Sub: ${row.abadSubheadline}`
+                                : '5 Abad · Sentence case'}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-medium text-neutral-900 dark:text-neutral-100">
+                              {row.parsedCaption.fullText}
+                            </div>
+                            <div
+                              className={`mt-0.5 text-[11px] tabular-nums ${
+                                row.parsedCaption.isOverLimit
+                                  ? 'text-[#FC482E]'
+                                  : 'text-neutral-500 dark:text-neutral-400'
+                              }`}
+                            >
+                              {row.parsedCaption.wordCount} / {WORD_LIMIT} kata
+                            </div>
+                          </>
+                        )}
                       </td>
 
                       <td className="px-3 py-2.5 tabular-nums">
-                        {row.layout ? (
+                        {row.rowKind === '5-abad' && row.abadSize ? (
+                          <div>
+                            <span className="font-extrabold text-neutral-900 dark:text-white">
+                              {row.abadSize.csvCode}
+                            </span>
+                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                              {row.abadSize.width}×{row.abadSize.height}
+                            </div>
+                          </div>
+                        ) : row.layout ? (
                           <div>
                             <span className="font-extrabold text-neutral-900 dark:text-white">
                               {row.layout.id}
@@ -783,7 +900,21 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                       </td>
 
                       <td className="px-3 py-2.5">
-                        {row.scheme ? (
+                        {row.rowKind === '5-abad' && row.abadScheme ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="flex overflow-hidden rounded-xs border border-neutral-300/60 dark:border-neutral-700">
+                              <span
+                                className={`h-3.5 w-2.5 ${SWATCH_BG_CLASS[row.abadScheme.background]}`}
+                              />
+                              <span
+                                className={`h-3.5 w-2.5 ${SWATCH_BG_CLASS[row.abadScheme.handColor]}`}
+                              />
+                            </span>
+                            <span className="font-extrabold text-neutral-900 dark:text-white">
+                              {row.abadScheme.code}
+                            </span>
+                          </div>
+                        ) : row.scheme ? (
                           <div className="flex items-center gap-1.5">
                             <span className="grid grid-cols-2 gap-px overflow-hidden rounded-xs border border-neutral-300/60 dark:border-neutral-700">
                               <span
@@ -837,11 +968,41 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                       </td>
 
                       <td className="px-3 py-2.5 text-right">
-                        {isReady && photoSource && row.layout && row.scheme ? (
+                        {isReady &&
+                        photoSource &&
+                        row.rowKind === '5-abad' &&
+                        row.abadSize &&
+                        row.abadScheme ? (
                           <button
                             type="button"
                             onClick={() =>
                               onPreviewRow({
+                                kind: '5-abad',
+                                photoSource,
+                                headline: row.abadHeadline,
+                                subheadline: row.abadSubheadline,
+                                sizeId: row.abadSize!.id,
+                                templateId: item.effectiveAbadTemplate,
+                                background: row.abadScheme!.background,
+                                handColor: row.abadScheme!.handColor,
+                                coBrandingSystem:
+                                  row.coBrandingSystemOverride ?? defaultCoBrandingSystem,
+                                coBrandingLockup:
+                                  row.coBrandingLockupOverride ?? defaultCoBrandingLockup,
+                                photoFilter: batchPhotoFilter,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] font-semibold text-neutral-800 transition-colors hover:border-[#139BFA] hover:text-[#139BFA] whitespace-nowrap shrink-0 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>Pratinjau</span>
+                          </button>
+                        ) : isReady && photoSource && row.layout && row.scheme ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPreviewRow({
+                                kind: 'saya-jakarta',
                                 photoSource,
                                 captionRaw: row.parsedCaption.cleanedMiddle,
                                 layoutId: row.layout!.id,
@@ -951,12 +1112,18 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50/70 px-4 py-3.5 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/30 dark:text-neutral-400">
           Seret berkas <strong className="text-neutral-900 dark:text-neutral-200">.csv</strong> dan
           berkas foto sekaligus ke panel ini, atau klik <strong>Unduh contoh CSV</strong> untuk
-          melihat format tabel siap pakai (<code className="font-mono text-[11px]">L1</code>,{' '}
-          <code className="font-mono text-[11px]">L2</code>,{' '}
-          <code className="font-mono text-[11px]">P1</code>,{' '}
-          <code className="font-mono text-[11px]">S1</code> dan skema{' '}
-          <code className="font-mono text-[11px]">C1</code>–
-          <code className="font-mono text-[11px]">C5</code>).
+          melihat format tabel siap pakai (<code className="font-mono text-[11px]">L1–S1</code>,{' '}
+          <code className="font-mono text-[11px]">IG_FEED</code>,{' '}
+          <code className="font-mono text-[11px]">IG_STORY</code>,{' '}
+          <code className="font-mono text-[11px]">BANNER_2X1/3X1/5X1</code>,{' '}
+          <code className="font-mono text-[11px]">POSTER_A4/A3</code>,{' '}
+          <code className="font-mono text-[11px]">VBANNER_1X2/1X3/1X5</code>,{' '}
+          <code className="font-mono text-[11px]">ID_CARD</code>,{' '}
+          <code className="font-mono text-[11px]">TOTEBAG</code>,{' '}
+          <code className="font-mono text-[11px]">NOTEBOOK</code>,{' '}
+          <code className="font-mono text-[11px]">MUG</code>,{' '}
+          <code className="font-mono text-[11px]">TUMBLER</code>,{' '}
+          <code className="font-mono text-[11px]">EMONEY</code>).
         </div>
       )}
     </section>
