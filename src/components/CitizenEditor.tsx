@@ -222,7 +222,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
                   <button key={photo.id} type="button" aria-pressed={portrait?.source === photo.src}
                     className={`min-w-0 overflow-hidden rounded-md border text-left ${portrait?.source === photo.src ? 'border-[#139BFA] ring-1 ring-[#139BFA]' : 'border-brand-line'}`}
                     onClick={() => void selectPhoto(photo.src, photo.title).catch(() => {})}>
-                    <img src={photo.src} alt="" className="aspect-[4/5] w-full object-cover" />
+                    <img src={photo.thumbnailSrc} alt="" className="aspect-[4/5] w-full object-cover" />
                     <span className="block p-1 text-xs font-medium">{photo.title}</span>
                   </button>
                 ))}

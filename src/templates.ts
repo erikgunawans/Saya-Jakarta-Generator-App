@@ -1739,6 +1739,7 @@ export interface PresetPhoto {
   category: string;
   alt: string;
   src: string;
+  thumbnailSrc: string;
 }
 
 export const PRESET_PHOTOS: PresetPhoto[] = [
@@ -1748,6 +1749,7 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
     category: 'Potret warga',
     alt: 'Potret pengemudi ojek daring Jakarta tersenyum ramah mengenakan jaket hijau',
     src: new URL('./assets/images/preset_ojol_warga_1797077297418.jpg', import.meta.url).href,
+    thumbnailSrc: new URL('./assets/images/preset_ojol_warga_1797077297418_thumb.webp', import.meta.url).href,
   },
   {
     id: 'petugas-mrt',
@@ -1755,6 +1757,7 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
     category: 'Layanan publik',
     alt: 'Potret petugas transportasi publik Jakarta berseragam rapi di peron stasiun',
     src: new URL('./assets/images/preset_petugas_mrt_1797077300599.jpg', import.meta.url).href,
+    thumbnailSrc: new URL('./assets/images/preset_petugas_mrt_1797077300599_thumb.webp', import.meta.url).href,
   },
   {
     id: 'ikon-betawi',
@@ -1762,6 +1765,7 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
     category: 'Ikon budaya',
     alt: 'Figur budaya Ondel-ondel Betawi khas Jakarta dengan ornamen warna cerah',
     src: new URL('./assets/images/preset_ikon_betawi_1797077300520.jpg', import.meta.url).href,
+    thumbnailSrc: new URL('./assets/images/preset_ikon_betawi_1797077300520_thumb.webp', import.meta.url).href,
   },
   {
     id: 'kota-tua-siang',
@@ -1769,6 +1773,7 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
     category: 'Latar terang',
     alt: 'Suasana pelataran Museum Fatahillah Kota Tua Jakarta di bawah langit siang cerah',
     src: new URL('./assets/images/preset_kota_tua_siang_1797077300111.jpg', import.meta.url).href,
+    thumbnailSrc: new URL('./assets/images/preset_kota_tua_siang_1797077300111_thumb.webp', import.meta.url).href,
   },
   {
     id: 'bundaran-hi-malam',
@@ -1776,6 +1781,7 @@ export const PRESET_PHOTOS: PresetPhoto[] = [
     category: 'Latar gelap',
     alt: 'Panorama malam Bundaran HI dan gedung pencakar langit Jakarta dengan kembang api',
     src: new URL('./assets/images/preset_bundaran_hi_malam_1797077300870.jpg', import.meta.url).href,
+    thumbnailSrc: new URL('./assets/images/preset_bundaran_hi_malam_1797077300870_thumb.webp', import.meta.url).href,
   },
 ];
 

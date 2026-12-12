@@ -1476,10 +1476,12 @@ export default function App() {
                   ? 'Generator for 5 Centuries of Jakarta'
                   : 'Generator 5 Abad Jakarta'
                 : 'Generator Saya … Jakarta'}</h1>
-            <p>Pilih template, sesuaikan desain, lalu unduh hasilnya.</p>
+            <p>Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda</p>
           </div>
           <img
-            src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
+            src={abadLogoLang === 'en'
+              ? isDark ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-en-black.svg'
+              : isDark ? '/assets/logo-5abad-white.svg' : '/assets/logo-5abad-black.svg'}
             alt=""
             className="studio-campaign-mark"
           />
@@ -1487,7 +1489,7 @@ export default function App() {
         <div
           role="tablist"
           aria-label="Pilih keluarga template"
-          className="studio-tabs mb-6 grid grid-cols-3 gap-2 rounded-2xl border border-brand-line bg-brand-surface p-2"
+          className="studio-tabs mb-6 grid grid-cols-3 gap-2 border-b border-brand-line pt-2"
         >
           {TEMPLATE_FAMILIES.map((item, index) => {
             const active = item.id === family;
@@ -1513,20 +1515,10 @@ export default function App() {
                   handleFamilyChange(TEMPLATE_FAMILIES[next].id);
                   event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
                 }}
-                className={`min-w-0 rounded-lg px-2 py-2.5 text-left sm:px-3 transition-colors ${
-                  active
-                    ? 'bg-brand-inverse text-brand-inverse'
-                    : 'text-brand-ink hover:underline'
-                }`}
+                className="flex min-w-0 flex-col items-start rounded-t-lg px-2 py-3 text-left text-brand-ink sm:px-4"
               >
-                <div className="text-sm font-bold leading-tight sm:text-base">{item.label}</div>
-                <div
-                  className={`mt-1 text-xs font-normal leading-snug ${
-                    active
-                      ? 'text-brand-inverse'
-                      : 'text-brand-quiet'
-                  }`}
-                >
+                <div className="text-sm font-semibold leading-tight sm:text-base">{item.label}</div>
+                <div className="mt-1 text-xs leading-snug text-brand-quiet">
                   {item.subtitle}
                 </div>
               </button>
@@ -1535,7 +1527,7 @@ export default function App() {
         </div>
 
         <CitizenEditor active={family === 'ekspresi-pribadi'} />
-        {family !== 'ekspresi-pribadi' && <div className="flex flex-col-reverse gap-8 lg:grid lg:grid-cols-[minmax(360px,460px)_1fr] lg:items-start">
+        {family !== 'ekspresi-pribadi' && <div className="flex flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:items-start">
           {/* LEFT COLUMN: 4 Steps */}
           <div className="space-y-6">
             {/* Quick jump to Batch CSV -> ZIP section */}
@@ -1550,7 +1542,10 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => batchSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                onClick={() => {
+                  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                  batchSectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline whitespace-nowrap shrink-0"
               >
                 <FolderArchive className="h-3.5 w-3.5" />
@@ -2322,13 +2317,13 @@ export default function App() {
                             </div>
                           ) : (
                             <img
-                              src={preset.src}
+                              src={preset.thumbnailSrc}
                               alt={preset.alt}
                               referrerPolicy="no-referrer"
                               onError={() =>
                                 setFailedPresetThumbs((prev) => ({ ...prev, [preset.id]: true }))
                               }
-                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                              className="h-full w-full object-cover"
                             />
                           )}
 
@@ -2664,12 +2659,13 @@ export default function App() {
 
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs font-medium">
-                  <span className="text-brand-ink">Skala foto</span>
+                  <label htmlFor="photo-scale" className="text-brand-ink">Skala foto</label>
                   <span className="font-medium text-brand-ink tabular-nums">
                     {photoScalePct}%
                   </span>
                 </div>
                 <input
+                  id="photo-scale"
                   type="range"
                   min={50}
                   max={200}
@@ -3184,7 +3180,7 @@ export default function App() {
 
           {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
           <div className="lg:sticky lg:top-6">
-            <div className="studio-preview rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
+            <div className="rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-quiet">
                   <h2 className="font-bold text-brand-ink">
