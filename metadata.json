@@ -1,0 +1,8 @@
+{
+  "name": "Saya … Jakarta Generator",
+  "description": "Buat visual kampanye resmi Saya … Jakarta dengan mudah: pilih template, unggah foto, tulis kalimat, dan unduh PNG.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
