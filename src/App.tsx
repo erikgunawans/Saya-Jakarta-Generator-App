@@ -67,6 +67,7 @@ import {
 } from './templates';
 import studioJakarta from './assets/images/jakarta-studio.webp';
 import { brandSentenceCase } from './utils/brand';
+import { QuickStory } from './components/QuickStory';
 import { CitizenEditor } from './components/CitizenEditor';
 import { CopyCaptionButton } from './components/CopyCaptionButton';
 import { PhotoSourceTabs, photoAspectRatio } from './components/AiPhotoGenerator';
@@ -218,6 +219,9 @@ export default function App() {
   }, [isDark]);
 
   // Template Family switch above Step 1
+  const [quickStoryOpen, setQuickStoryOpen] = useState(false);
+  const [quickStoryStarted, setQuickStoryStarted] = useState(false);
+  const quickStoryLauncher = useRef<HTMLButtonElement>(null);
   const [family, setFamily] = useState<TemplateFamilyId>('saya-jakarta');
 
   // Family 1 ("Saya … Jakarta") Step 1 state
@@ -1471,6 +1475,11 @@ export default function App() {
 
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
       <main id="generator-workspace" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        {quickStoryStarted && <QuickStory active={quickStoryOpen} onExit={() => {
+          setQuickStoryOpen(false);
+          requestAnimationFrame(() => quickStoryLauncher.current?.focus());
+        }} />}
+        <div hidden={quickStoryOpen}>
         <section className="studio-intro">
           <div className="studio-intro-copy">
             <h1 className="max-w-5xl">{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
@@ -1481,13 +1490,23 @@ export default function App() {
             <p>{family === 'ekspresi-pribadi'
               ? 'Bagikan potret dan harapan Anda untuk Jakarta.'
               : 'Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda.'}</p>
-            <a
-              className="studio-edit-link"
-              href={family === 'ekspresi-pribadi' ? '#citizen-photo-sources' : '#campaign-editing'}
-            >
-              {family === 'ekspresi-pribadi' ? 'Pilih foto' : 'Sesuaikan desain'}
-              <ArrowDown aria-hidden="true" size={16} />
-            </a>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="button" ref={quickStoryLauncher}
+                className="min-h-11 rounded-lg bg-brand-inverse px-3 py-2 font-semibold text-brand-inverse"
+                onClick={() => {
+                  setQuickStoryStarted(true);
+                  setQuickStoryOpen(true);
+                }}>
+                Buat visual cepat
+              </button>
+              <a
+                className="studio-edit-link"
+                href={family === 'ekspresi-pribadi' ? '#citizen-photo-sources' : '#campaign-editing'}
+              >
+                {family === 'ekspresi-pribadi' ? 'Pilih foto' : 'Sesuaikan desain'}
+                <ArrowDown aria-hidden="true" size={16} />
+              </a>
+            </div>
           </div>
           <div className="studio-intro-art">
             <img src={studioJakarta} alt="" className="studio-city-image" />
@@ -3479,6 +3498,7 @@ export default function App() {
           institutionLogo={institutionLogo}
           onPreviewRow={handlePreviewBatchRow}
         />
+        </div>
       </main>
     </div>
   );
