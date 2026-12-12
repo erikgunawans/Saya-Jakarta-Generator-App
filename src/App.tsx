@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   Check,
   Cpu,
   Download,
@@ -64,6 +65,7 @@ import {
   computeLayoutGrid,
   resolveAbadGraphicGuardrails,
 } from './templates';
+import studioJakarta from './assets/images/jakarta-studio.webp';
 import { brandSentenceCase } from './utils/brand';
 import { CitizenEditor } from './components/CitizenEditor';
 import { CopyCaptionButton } from './components/CopyCaptionButton';
@@ -1470,26 +1472,36 @@ export default function App() {
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
       <main id="generator-workspace" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         <section className="studio-intro">
-          <div>
+          <div className="studio-intro-copy">
             <h1 className="max-w-5xl">{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
                 ? abadLogoLang === 'en'
                   ? 'Generator for 5 Centuries of Jakarta'
                   : 'Generator 5 Abad Jakarta'
                 : 'Generator Saya … Jakarta'}</h1>
-            <p>Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda</p>
+            <p>{family === 'ekspresi-pribadi'
+              ? 'Bagikan potret dan harapan Anda untuk Jakarta.'
+              : 'Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda.'}</p>
+            <a
+              className="studio-edit-link"
+              href={family === 'ekspresi-pribadi' ? '#citizen-photo-sources' : '#campaign-editing'}
+            >
+              {family === 'ekspresi-pribadi' ? 'Pilih foto' : 'Sesuaikan desain'}
+              <ArrowDown aria-hidden="true" size={16} />
+            </a>
           </div>
-          <img
-            src={abadLogoLang === 'en'
-              ? isDark ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-en-black.svg'
-              : isDark ? '/assets/logo-5abad-white.svg' : '/assets/logo-5abad-black.svg'}
-            alt=""
-            className="studio-campaign-mark"
-          />
+          <div className="studio-intro-art">
+            <img src={studioJakarta} alt="" className="studio-city-image" />
+            <img
+              src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
+              alt=""
+              className="studio-campaign-mark"
+            />
+          </div>
         </section>
         <div
           role="tablist"
           aria-label="Pilih keluarga template"
-          className="studio-tabs mb-6 grid grid-cols-3 gap-2 border-b border-brand-line pt-2"
+          className="studio-tabs mb-6 mt-4 grid grid-cols-3 gap-2 border-b border-brand-line"
         >
           {TEMPLATE_FAMILIES.map((item, index) => {
             const active = item.id === family;
@@ -1529,7 +1541,7 @@ export default function App() {
         <CitizenEditor active={family === 'ekspresi-pribadi'} />
         {family !== 'ekspresi-pribadi' && <div className="flex flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:items-start">
           {/* LEFT COLUMN: 4 Steps */}
-          <div className="space-y-6">
+          <div id="campaign-editing" tabIndex={-1} className="space-y-6 scroll-mt-4">
             {/* Quick jump to Batch CSV -> ZIP section */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-surface px-4 py-3">
               <div className="min-w-0">

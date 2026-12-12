@@ -97,29 +97,82 @@
   }
 
   .studio-intro {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.5rem 0 1.5rem;
-    border-bottom: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 27%);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+
+  .studio-intro-copy {
+    padding: clamp(1rem, 3vw, 2rem);
+    align-self: center;
   }
 
   .studio-intro h1 {
-    font-size: clamp(1.75rem, 3.5vw, 3.25rem);
-    font-weight: 600;
-    line-height: 1.06;
-    letter-spacing: -0.035em;
+    font-size: clamp(1.75rem, 4.4vw, 3.75rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
   }
 
   .studio-intro p {
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
     color: var(--quiet);
+    max-width: 48ch;
+  }
+
+  .studio-edit-link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    color: var(--action);
+    font-weight: 600;
+    text-underline-offset: 0.25em;
+  }
+
+  .studio-edit-link:hover {
+    text-decoration: underline;
+  }
+
+  .studio-intro-art {
+    position: relative;
+    display: grid;
+    place-items: end start;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 0 0.9375rem 0.9375rem 0;
+    background: #101720;
+    padding: clamp(0.75rem, 2vw, 1.5rem);
+  }
+
+  .studio-city-image {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 52% 44%;
+    opacity: 0.58;
   }
 
   .studio-campaign-mark {
     width: clamp(3.75rem, 10vw, 8.25rem);
-    flex: none;
+  }
+
+  @media (max-width: 640px) {
+    .studio-intro-art {
+      place-items: end center;
+      padding: 0.5rem 0.5rem 1rem;
+    }
+
+    .studio-intro h1 {
+      text-wrap: pretty;
+    }
   }
 
   .studio-tabs button {
