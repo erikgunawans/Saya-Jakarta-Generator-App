@@ -16,29 +16,41 @@
 @theme inline {
   --color-brand-surface: var(--surface);
   --color-brand-ink: var(--ink);
-  --color-brand-quiet: var(--ink);
-  --color-brand-line: var(--ink);
+  --color-brand-quiet: var(--quiet);
+  --color-brand-line: var(--line);
 }
 
 /* Inverse surfaces and their labels swap roles together in both themes. */
 @utility bg-brand-inverse {
-  background-color: var(--ink);
+  background-color: var(--action);
 }
 
 @utility text-brand-inverse {
-  color: var(--surface);
+  color: var(--on-action);
 }
 
 @layer base {
   :root {
     --surface: #FFFFFF;
     --ink: #0C121D;
+    --quiet: #4b5d73;
+    --line: #d4deea;
+    --page: #eef3f8;
+    --well: #e4ebf3;
+    --action: #154dba;
+    --on-action: #fff;
     color-scheme: light;
   }
 
   :root.dark {
-    --surface: #0C121D;
     --ink: #FFFFFF;
+    --surface: #151f30;
+    --quiet: #b5c3d8;
+    --line: #34435b;
+    --page: #0b1220;
+    --well: #0d1626;
+    --action: #9bc5ff;
+    --on-action: #0c2144;
     color-scheme: dark;
   }
 
@@ -74,5 +86,119 @@
     outline: 1px dashed var(--ink);
     outline-offset: -1px;
     opacity: 1;
+  }
+}
+
+@layer components {
+  .studio {
+    background: var(--page);
+  }
+
+  .studio-intro {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    margin-bottom: 1rem;
+    border-radius: 1.25rem;
+    background: linear-gradient(112deg, #102958, #154dba);
+    color: white;
+  }
+
+  .studio-intro h1 {
+    font-size: clamp(1.75rem, 4vw, 3.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  .studio-intro p {
+    margin-top: 0.625rem;
+    color: #e0edff;
+  }
+
+  .studio-campaign-mark {
+    display: none;
+    width: clamp(7rem, 13vw, 11rem);
+    flex: none;
+  }
+
+  .studio-tabs button {
+    min-height: 3.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .studio-tabs button[aria-selected="false"]:hover {
+    background: var(--page);
+  }
+
+  .studio-header button,
+  .studio :is(button, a).bg-brand-inverse {
+    min-height: 2.75rem;
+  }
+
+  .studio main section.border,
+  .studio main section.border,
+  .studio-preview {
+    box-shadow: 0 8px 24px #0d244608;
+  }
+
+  .studio-canvas {
+    background-color: var(--well);
+    background-image: radial-gradient(var(--line) 1px, transparent 1px);
+    background-size: 12px 12px;
+  }
+
+  .studio-canvas canvas {
+    box-shadow: 0 4px 18px #08182d26;
+  }
+
+  @media (min-width: 640px) {
+    .studio-campaign-mark {
+      display: block;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .studio *, .studio *::before, .studio *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .studio-skip {
+    position: absolute;
+    z-index: 10;
+    inset: 0.75rem auto auto 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--action);
+    color: var(--on-action);
+    transform: translateY(-150%);
+  }
+
+  .studio-skip:focus {
+    transform: none;
+  }
+
+  .studio-intro {
+    background:
+      radial-gradient(ellipse at 85% 10%, #2668dc, transparent 60%),
+      linear-gradient(115deg, #102444, #163f89);
+  }
+
+  .studio main :is(input[type="text"], textarea, select) {
+    min-height: 2.75rem;
+  }
+
+  @media (max-width: 639px) {
+    .studio main :is(input[type="text"], textarea, select) {
+      font-size: 1rem;
+    }
   }
 }

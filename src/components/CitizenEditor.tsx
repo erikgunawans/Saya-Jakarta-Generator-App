@@ -316,7 +316,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
           <h2 className="text-lg font-bold">Pratinjau potret</h2>
           <span className="text-xs">{format.size.width} × {format.size.height} px</span>
         </div>
-        <div className="mt-3 flex justify-center">
+        <div className="studio-canvas mt-3 flex justify-center rounded-xl p-3 sm:p-5">
           <canvas ref={preview} aria-label="Pratinjau potret Saya Jakarta"
             className={`block h-auto max-w-full rounded border border-brand-line object-contain ${portrait ? 'max-h-[58vh]' : 'max-h-[clamp(10rem,calc(100svh_-_23rem),42svh)] lg:max-h-[58vh]'}`} />
         </div>

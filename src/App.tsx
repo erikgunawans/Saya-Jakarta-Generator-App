@@ -1377,19 +1377,16 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-brand-surface text-brand-ink">
+    <div className="studio min-h-dvh text-brand-ink">
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
-      <header className="border-b border-brand-line bg-brand-surface">
+      <a className="studio-skip" href="#generator-workspace">Lewati ke generator</a>
+      <header className="studio-header border-b border-brand-line bg-brand-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold tracking-tight text-brand-ink whitespace-nowrap shrink-0">
-              {family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
-                ? abadLogoLang === 'en'
-                  ? 'Generator for 5 Centuries of Jakarta'
-                  : 'Generator 5 Abad Jakarta'
-                : 'Generator Saya … Jakarta'}
-            </h1>
-          </div>
+          <img
+            src={isDark ? '/assets/logo-saya-jakarta-white.svg' : '/assets/logo-saya-jakarta-ink.svg'}
+            alt="Saya Jakarta"
+            className="h-8 w-auto"
+          />
 
           <div className="flex items-center gap-2.5">
             {/* Prominent Atomic Bahasa Indonesia <-> English Switch */}
@@ -1471,13 +1468,28 @@ export default function App() {
       </header>
 
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+      <main id="generator-workspace" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <section className="studio-intro">
+          <div>
+            <h1>{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
+                ? abadLogoLang === 'en'
+                  ? 'Generator for 5 Centuries of Jakarta'
+                  : 'Generator 5 Abad Jakarta'
+                : 'Generator Saya … Jakarta'}</h1>
+            <p>Pilih template, sesuaikan desain, lalu unduh hasilnya.</p>
+          </div>
+          <img
+            src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
+            alt=""
+            className="studio-campaign-mark"
+          />
+        </section>
         <div
           role="tablist"
           aria-label="Pilih keluarga template"
-          className="mb-6 grid grid-cols-3 gap-1.5 rounded-xl border border-brand-line bg-brand-surface p-1.5"
+          className="studio-tabs mb-6 grid grid-cols-3 gap-2 rounded-2xl border border-brand-line bg-brand-surface p-2"
         >
-          {TEMPLATE_FAMILIES.map((item) => {
+          {TEMPLATE_FAMILIES.map((item, index) => {
             const active = item.id === family;
             return (
               <button
@@ -1485,16 +1497,31 @@ export default function App() {
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => handleFamilyChange(item.id)}
+                onKeyDown={(event) => {
+                  const count = TEMPLATE_FAMILIES.length;
+                  const destinations: Record<string, number> = {
+                    ArrowRight: (index + 1) % count,
+                    ArrowLeft: (index + count - 1) % count,
+                    Home: 0,
+                    End: count - 1,
+                  };
+                  const next = destinations[event.key];
+                  if (typeof next !== 'number') return;
+                  event.preventDefault();
+                  handleFamilyChange(TEMPLATE_FAMILIES[next].id);
+                  event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
+                }}
                 className={`min-w-0 rounded-lg px-2 py-2.5 text-left sm:px-3 transition-colors ${
                   active
                     ? 'bg-brand-inverse text-brand-inverse'
                     : 'text-brand-ink hover:underline'
                 }`}
               >
-                <div className="text-xs font-medium leading-tight">{item.label}</div>
+                <div className="text-sm font-bold leading-tight sm:text-base">{item.label}</div>
                 <div
-                  className={`mt-0.5 text-[11px] font-normal leading-tight ${
+                  className={`mt-1 text-xs font-normal leading-snug ${
                     active
                       ? 'text-brand-inverse'
                       : 'text-brand-quiet'
@@ -1512,12 +1539,12 @@ export default function App() {
           {/* LEFT COLUMN: 4 Steps */}
           <div className="space-y-6">
             {/* Quick jump to Batch CSV -> ZIP section */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-surface px-4 py-3">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-brand-ink">
                   Ekspor banyak baris sekaligus?
                 </div>
-                <div className="mt-0.5 truncate text-[11px] font-normal text-brand-quiet">
+                <div className="mt-0.5 text-[11px] font-normal text-brand-quiet">
                   Unggah CSV dan unduh semua gambar dalam satu berkas ZIP.
                 </div>
               </div>
@@ -3157,7 +3184,7 @@ export default function App() {
 
           {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
           <div className="lg:sticky lg:top-6">
-            <div className="rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
+            <div className="studio-preview rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-quiet">
                   <h2 className="font-bold text-brand-ink">
@@ -3255,7 +3282,7 @@ export default function App() {
                   </div>
                 )}
 
-              <div className="flex items-center justify-center rounded-lg bg-brand-surface p-3">
+              <div className="studio-canvas flex items-center justify-center rounded-xl p-3 sm:p-5">
                 <div className="relative inline-flex max-w-full items-center justify-center">
                   <canvas
                     ref={previewCanvasRef}
