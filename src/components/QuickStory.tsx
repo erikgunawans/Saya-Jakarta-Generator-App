@@ -608,7 +608,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
         )}
 
         </div>
-        <div className="quick-story-actions sticky bottom-0 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-brand-line py-3">
+        <div className="quick-story-actions sticky bottom-0 mt-5 flex flex-wrap items-center justify-end gap-3 rounded-lg border border-brand-line p-3">
           {step === 0 && !loadingPhoto && (!photo || !rightsConfirmed) && (
             <p className="w-full text-sm text-brand-quiet sm:w-auto sm:flex-1">
               {photo ? 'Konfirmasi hak guna foto untuk melanjutkan.' : 'Tambahkan foto untuk melanjutkan.'}
