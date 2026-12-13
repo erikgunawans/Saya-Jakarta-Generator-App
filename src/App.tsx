@@ -1414,9 +1414,9 @@ export default function App() {
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
       <a className="studio-skip" href="#generator-workspace">Lewati ke generator</a>
       <header className="studio-header">
-        <div className="studio-nav-island mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+        <div data-campaign={family} className="studio-nav-island mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           <img
-            src={isDark ? '/assets/logo-saya-jakarta-white.svg' : '/assets/logo-saya-jakarta-ink.svg'}
+            src="/assets/logo-saya-jakarta-white.svg"
             alt="Saya Jakarta"
             className="h-8 w-auto"
           />
@@ -1561,6 +1561,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 role="tab"
+                data-campaign={item.id}
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
                 onClick={() => handleFamilyChange(item.id)}
@@ -1578,7 +1579,7 @@ export default function App() {
                   handleFamilyChange(TEMPLATE_FAMILIES[next].id);
                   event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
                 }}
-                className="studio-family-tab min-w-0 text-left text-brand-ink"
+                className="studio-family-tab min-w-0 text-left"
               >
                 <Icon aria-hidden="true" size={18} strokeWidth={1.7} className="studio-tab-icon" />
                 <span className="min-w-0">
@@ -1588,7 +1589,7 @@ export default function App() {
                       <span className="hidden sm:inline">{item.label}</span>
                     </> : item.label}
                   </span>
-                  <span className="studio-family-subtitle mt-1 block text-xs leading-snug text-brand-quiet">
+                  <span className="studio-family-subtitle mt-1 block text-xs leading-snug">
                     {item.subtitle}
                   </span>
                 </span>
@@ -1965,8 +1966,9 @@ export default function App() {
                           key={item.id}
                           type="button"
                           aria-pressed={selected}
+                          data-treatment={item.id}
                           onClick={() => handleTreatmentChange(item.id)}
-                          className="studio-option flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left"
+                          className="studio-option studio-photo-treatment flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left"
                         >
                           <div>
                             <div className="text-xs font-medium text-brand-ink">
@@ -1977,7 +1979,9 @@ export default function App() {
                             </div>
                           </div>
                           {selected && (
-                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#139BFA]" />
+                            <span className="studio-treatment-art" aria-hidden="true">
+                              <Check className="studio-treatment-check" size={14} strokeWidth={2} />
+                            </span>
                           )}
                         </button>
                       );
