@@ -2125,13 +2125,13 @@ export default function App() {
                             setAbadDeliverableGroup(ABAD_DELIVERABLE_GROUPS[next].id);
                             event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
                           }}
-                          className={`rounded-md px-2 py-1.5 text-center transition-colors ${
+                          className={`min-h-11 min-w-0 rounded-md px-1 py-1.5 text-center transition-colors ${
                             active
                               ? 'bg-brand-inverse text-brand-inverse'
                               : 'text-brand-ink hover:underline'
                           }`}
                         >
-                          <div className="truncate text-[11px] font-medium leading-tight">
+                          <div className="break-words text-[11px] font-medium leading-tight">
                             {grp.label}
                           </div>
                         </button>
