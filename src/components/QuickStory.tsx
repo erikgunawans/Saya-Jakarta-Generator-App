@@ -423,8 +423,8 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   }
 
   return (
-    <section hidden={!active} data-quick-story aria-labelledby="quick-story-title" className="mx-auto max-w-2xl">
-      <div className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-8">
+    <section hidden={!active} data-quick-story aria-labelledby="quick-story-title" className="studio-quick-shell mx-auto max-w-2xl">
+      <div className="studio-editor-panel studio-quick-core rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-8">
         <header className="quick-story-heading">
           <h1 ref={title} tabIndex={-1} id="quick-story-title" className="text-2xl leading-tight sm:text-3xl">Bagikan cerita saya</h1>
           <button type="button" onClick={onExit} className={secondary}>Buka editor lengkap</button>

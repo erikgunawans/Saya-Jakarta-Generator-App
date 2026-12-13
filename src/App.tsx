@@ -1397,8 +1397,8 @@ export default function App() {
     <div className="studio min-h-dvh text-brand-ink">
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
       <a className="studio-skip" href="#generator-workspace">Lewati ke generator</a>
-      <header className="studio-header border-b border-brand-line bg-brand-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <header className="studio-header">
+        <div className="studio-nav-island mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           <img
             src={isDark ? '/assets/logo-saya-jakarta-white.svg' : '/assets/logo-saya-jakarta-ink.svg'}
             alt="Saya Jakarta"
@@ -1491,6 +1491,7 @@ export default function App() {
           requestAnimationFrame(() => quickStoryLauncher.current?.focus());
         }} />}
         <div hidden={quickStoryOpen} className="studio-workspace">
+        <div className="studio-intro-shell">
         <section className="studio-intro">
           <div className="studio-intro-copy">
             <h1 className="max-w-5xl">{family === 'ekspresi-pribadi' ? 'Ekspresi pribadi / Saya Jakarta' : family === '5-abad'
@@ -1503,19 +1504,20 @@ export default function App() {
               : 'Buat visual kampanye 5 Abad Jakarta dengan foto dan teks Anda.'}</p>
             <div className="studio-intro-actions mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
               <button type="button" ref={quickStoryLauncher}
-                className="min-h-11 rounded-lg bg-brand-inverse px-3 py-2 font-semibold text-brand-inverse"
+                className="studio-hero-cta min-h-11 font-semibold"
                 onClick={() => {
                   setQuickStoryStarted(true);
                   setQuickStoryOpen(true);
                 }}>
                 Buat visual cepat
+                <span className="studio-cta-icon"><ArrowDown aria-hidden="true" size={15} strokeWidth={1.65} /></span>
               </button>
               <a
                 className="studio-edit-link"
                 href={family === 'ekspresi-pribadi' ? '#citizen-photo-sources' : '#campaign-editing'}
               >
                 {family === 'ekspresi-pribadi' ? 'Pilih foto' : 'Sesuaikan desain'}
-                <ArrowDown aria-hidden="true" size={16} />
+                <span className="studio-cta-icon"><ArrowDown aria-hidden="true" size={15} strokeWidth={1.65} /></span>
               </a>
             </div>
           </div>
@@ -1528,6 +1530,7 @@ export default function App() {
             />
           </div>
         </section>
+        </div>
         <div className="studio-workspace-nav">
         <div
           role="tablist"
@@ -1589,8 +1592,280 @@ export default function App() {
         </div>
 
         <CitizenEditor active={family === 'ekspresi-pribadi'} />
-        {family !== 'ekspresi-pribadi' && <div className="studio-campaign-workspace flex min-w-0 flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(340px,380px)_minmax(0,1fr)] lg:items-start">
-          {/* LEFT COLUMN: 4 Steps */}
+        {family !== 'ekspresi-pribadi' && <div className="studio-campaign-workspace flex min-w-0 flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,380px)] lg:items-start">
+          {/* Live preview and downloads */}
+          <div className="studio-proof-shell min-w-0 lg:sticky lg:top-6">
+            <div className="studio-proof overflow-hidden rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
+              <div className="studio-proof-header mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0 space-y-1">
+                  <h2 ref={previewHeadingRef} tabIndex={-1} className="scroll-mt-6 text-lg font-semibold leading-tight text-brand-ink">
+                    Pratinjau langsung
+                  </h2>
+                  <p aria-live="polite" aria-atomic="true" className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-brand-ink">
+                    <span className="font-semibold">
+                      {family === '5-abad' ? activeAbadTemplate.name : activeLayout.name}
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      <span aria-hidden="true" className="mr-2">·</span>
+                      {currentCanvasWidth} × {currentCanvasHeight} px
+                    </span>
+                  </p>
+                  <p className="text-xs text-brand-quiet">
+                    {family === '5-abad'
+                      ? [
+                          activeAbadSize.name,
+                          coBrandingSystem === 'sistem-02'
+                            ? `Sistem 02 (${coBrandingLockup === 'center' ? 'tengah' : 'kiri'})`
+                            : 'Sistem 01',
+                          abadLogoLang === 'en' ? 'English' : 'Indonesia',
+                        ].join(' · ')
+                      : `${activeLayout.id} · ${activeScheme.id}`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  {originalImg && (
+                    <span className="text-[11px] font-normal text-brand-quiet">
+                      Seret foto untuk geser
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowLayoutGrid((prev) => !prev)}
+                    aria-pressed={showLayoutGrid}
+                    title={`Tampilkan grid tata letak ${layoutGrid.columnCount} kolom × ${layoutGrid.rowCount} baris, margin luar, dan zona aman logo 1X`}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      showLayoutGrid
+                        ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
+                        : 'border-brand-line bg-brand-surface text-brand-ink hover:underline'
+                    }`}
+                  >
+                    <Grid3x3 className="h-3.5 w-3.5" />
+                    <span className="studio-grid-label">
+                      Grid {layoutGrid.columnCount}×{layoutGrid.rowCount}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Non-blocking Vision Clutter Advisory Banner above Live Canvas */}
+              {originalImg &&
+                photoAnalysis?.isTooBusy &&
+                !busyBannerDismissed &&
+                !(family === '5-abad' && abadTemplateId === 'H2') && (
+                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-lg border border-[#F8CC00] bg-brand-surface px-3 py-2.5 text-xs text-brand-ink">
+                    <div className="flex min-w-0 flex-1 items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {abadLogoLang === 'en'
+                            ? 'A hand mask (H2) can help the logo stand out'
+                            : 'Gunakan siluet tangan (H2) agar logo lebih jelas'}
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-snug opacity-90">
+                          {photoAnalysis.suggestion}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleApplyHandMaskRecommendation}
+                        className="rounded-md bg-brand-inverse px-2.5 py-1.5 text-[11px] font-medium text-brand-inverse transition-colors hover:underline"
+                      >
+                        {abadLogoLang === 'en' ? 'Use the H2 mask' : 'Beralih ke H2'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBusyBannerDismissed(true)}
+                        aria-label="Tutup saran tata letak H2"
+                        className="rounded-md p-1 text-brand-ink hover:underline"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+              <div className="studio-canvas flex items-center justify-center rounded-lg p-2 sm:p-4">
+                <div className="relative inline-flex max-w-full items-center justify-center">
+                  <canvas
+                    ref={previewCanvasRef}
+                    onPointerDown={handleCanvasPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={handleCanvasPointerUp}
+                    onPointerCancel={handleCanvasPointerUp}
+                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full touch-none rounded border border-brand-line ${
+                      originalImg ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                    }`}
+                  />
+
+                  {showLayoutGrid && (
+                    <svg
+                      viewBox={`0 0 ${currentCanvasWidth} ${currentCanvasHeight}`}
+                      aria-label={`Overlay grid tata letak ${layoutGrid.columnCount} kolom ${layoutGrid.rowCount} baris dan zona aman logo 1X`}
+                      className="pointer-events-none absolute inset-0 h-full w-full rounded"
+                    >
+                      {/* Columns (10-col or 12-col per format spec) */}
+                      {layoutGrid.columns.map((col) => (
+                        <rect
+                          key={`col-${col.index}`}
+                          x={col.start}
+                          y={layoutGrid.innerY}
+                          width={col.size}
+                          height={layoutGrid.innerH}
+                          fill="none"
+                          stroke="#139BFA"
+                          strokeWidth={1.5}
+                        />
+                      ))}
+
+                      {/* 12 Rows */}
+                      {layoutGrid.rows.map((row) => (
+                        <rect
+                          key={`row-${row.index}`}
+                          x={layoutGrid.innerX}
+                          y={row.start}
+                          width={layoutGrid.innerW}
+                          height={row.size}
+                          fill="none"
+                          stroke="#05D1A8"
+                          strokeWidth={1.5}
+                        />
+                      ))}
+
+                      {/* Outer Margin Frame */}
+                      <rect
+                        x={layoutGrid.innerX}
+                        y={layoutGrid.innerY}
+                        width={layoutGrid.innerW}
+                        height={layoutGrid.innerH}
+                        fill="none"
+                        stroke="#FC482E"
+                        strokeWidth={2.5}
+                      />
+
+                      {/* 1X Logo Safe Zone & Co-Branding Lockup Boxes */}
+                      {activeLogoPlacement && (
+                        <g>
+                          <rect
+                            x={activeLogoPlacement.safeZoneBox.x}
+                            y={activeLogoPlacement.safeZoneBox.y}
+                            width={activeLogoPlacement.safeZoneBox.w}
+                            height={activeLogoPlacement.safeZoneBox.h}
+                            fill="none"
+                            stroke="#F8CC00"
+                            strokeWidth={2.5}
+                            strokeDasharray="10 6"
+                          />
+                          <rect
+                            x={activeLogoPlacement.logoBox.x}
+                            y={activeLogoPlacement.logoBox.y}
+                            width={activeLogoPlacement.logoBox.w}
+                            height={activeLogoPlacement.logoBox.h}
+                            fill="none"
+                            stroke="#05D1A8"
+                            strokeWidth={2}
+                          />
+                          {activeLogoPlacement.crestBox && (
+                            <rect
+                              x={activeLogoPlacement.crestBox.x}
+                              y={activeLogoPlacement.crestBox.y}
+                              width={activeLogoPlacement.crestBox.w}
+                              height={activeLogoPlacement.crestBox.h}
+                              fill="none"
+                              stroke="#139BFA"
+                              strokeWidth={2}
+                              strokeDasharray="6 4"
+                            />
+                          )}
+                          {activeLogoPlacement.partnerBox && (
+                            <rect
+                              x={activeLogoPlacement.partnerBox.x}
+                              y={activeLogoPlacement.partnerBox.y}
+                              width={activeLogoPlacement.partnerBox.w}
+                              height={activeLogoPlacement.partnerBox.h}
+                              fill="none"
+                              stroke="#9777C9"
+                              strokeWidth={2}
+                              strokeDasharray="6 4"
+                            />
+                          )}
+                        </g>
+                      )}
+                    </svg>
+                  )}
+                </div>
+              </div>
+
+              {showLayoutGrid && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand-line bg-brand-surface px-3 py-1.5 text-[11px] font-normal text-brand-quiet tabular-nums">
+                  <span>
+                    Grid{' '}
+                    <strong>
+                      {layoutGrid.columnCount} kol × {layoutGrid.rowCount} bar
+                    </strong>{' '}
+                    · Margin luar <strong>{layoutGrid.margin} px</strong> · Gutter{' '}
+                    <strong>{layoutGrid.gutter} px</strong>
+                  </span>
+                  {activeLogoPlacement && (
+                    <span>
+                      Zona aman <strong>1X = {Math.round(activeLogoPlacement.clearSpaceX)} px</strong>{' '}
+                      · Logo utama <strong>{Math.round(activeLogoPlacement.logoBox.w)} px</strong>
+                      {activeLogoPlacement.crestBox ? ' · Jaya Raya di kiri (≥1X)' : ''}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {renderError && (
+                <p className="mt-2 text-xs font-normal text-brand-ink">{renderError}</p>
+              )}
+
+              {exportError && <p role="alert" className="mt-2 text-xs">{exportError}</p>}
+
+              {/* Download Actions */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-normal text-brand-quiet">
+                  {!originalImg
+                    ? 'Tambahkan foto pada langkah 2 untuk mengunduh gambar.'
+                    : !isGeneratedPhoto && !rightsConfirmed
+                      ? 'Centang pernyataan hak guna foto pada langkah 2.'
+                      : isDownloadBlockedByWordLimit
+                        ? `Kurangi kalimat hingga maksimal ${WORD_LIMIT} kata untuk mengunduh.`
+                        : isAbadMissingRequiredHeadline
+                          ? 'Isi judul pada langkah 4 untuk mengunduh template H3.'
+                          : `Ukuran asli · ${currentCanvasWidth} × ${currentCanvasHeight} px`}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <CopyCaptionButton caption={family === '5-abad' ? abadSocialCaption : parsedCaption.isEmpty ? '' : parsedCaption.fullText} />
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload('png')}
+                    disabled={!canDownload}
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-4 py-2.5 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Unduh PNG</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload('jpg')}
+                    disabled={!canDownload}
+                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Unduh JPG</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Campaign editing controls */}
           <div id="campaign-editing" tabIndex={-1} className="space-y-6 scroll-mt-4">
             {/* Step 1: Pilih template */}
             {family === 'saya-jakarta' ? (
@@ -3236,277 +3511,6 @@ export default function App() {
             )}
           </div>
 
-          {/* RIGHT COLUMN (TOP ON PHONES): Live Preview + Download Buttons */}
-          <div className="lg:sticky lg:top-6">
-            <div className="studio-proof overflow-hidden rounded-xl border border-brand-line bg-brand-surface p-4 sm:p-5">
-              <div className="studio-proof-header mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <div className="min-w-0 space-y-1">
-                  <h2 ref={previewHeadingRef} tabIndex={-1} className="scroll-mt-6 text-lg font-semibold leading-tight text-brand-ink">
-                    Pratinjau langsung
-                  </h2>
-                  <p aria-live="polite" aria-atomic="true" className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-brand-ink">
-                    <span className="font-semibold">
-                      {family === '5-abad' ? activeAbadTemplate.name : activeLayout.name}
-                    </span>
-                    <span className="whitespace-nowrap tabular-nums">
-                      <span aria-hidden="true" className="mr-2">·</span>
-                      {currentCanvasWidth} × {currentCanvasHeight} px
-                    </span>
-                  </p>
-                  <p className="text-xs text-brand-quiet">
-                    {family === '5-abad'
-                      ? [
-                          activeAbadSize.name,
-                          coBrandingSystem === 'sistem-02'
-                            ? `Sistem 02 (${coBrandingLockup === 'center' ? 'tengah' : 'kiri'})`
-                            : 'Sistem 01',
-                          abadLogoLang === 'en' ? 'English' : 'Indonesia',
-                        ].join(' · ')
-                      : `${activeLayout.id} · ${activeScheme.id}`}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  {originalImg && (
-                    <span className="text-[11px] font-normal text-brand-quiet">
-                      Seret foto untuk geser
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowLayoutGrid((prev) => !prev)}
-                    aria-pressed={showLayoutGrid}
-                    title={`Tampilkan grid tata letak ${layoutGrid.columnCount} kolom × ${layoutGrid.rowCount} baris, margin luar, dan zona aman logo 1X`}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      showLayoutGrid
-                        ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
-                        : 'border-brand-line bg-brand-surface text-brand-ink hover:underline'
-                    }`}
-                  >
-                    <Grid3x3 className="h-3.5 w-3.5" />
-                    <span className="studio-grid-label">
-                      Grid {layoutGrid.columnCount}×{layoutGrid.rowCount}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Non-blocking Vision Clutter Advisory Banner above Live Canvas */}
-              {originalImg &&
-                photoAnalysis?.isTooBusy &&
-                !busyBannerDismissed &&
-                !(family === '5-abad' && abadTemplateId === 'H2') && (
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-lg border border-[#F8CC00] bg-brand-surface px-3 py-2.5 text-xs text-brand-ink">
-                    <div className="flex min-w-0 flex-1 items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          {abadLogoLang === 'en'
-                            ? 'A hand mask (H2) can help the logo stand out'
-                            : 'Gunakan siluet tangan (H2) agar logo lebih jelas'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] leading-snug opacity-90">
-                          {photoAnalysis.suggestion}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleApplyHandMaskRecommendation}
-                        className="rounded-md bg-brand-inverse px-2.5 py-1.5 text-[11px] font-medium text-brand-inverse transition-colors hover:underline"
-                      >
-                        {abadLogoLang === 'en' ? 'Use the H2 mask' : 'Beralih ke H2'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBusyBannerDismissed(true)}
-                        aria-label="Tutup saran tata letak H2"
-                        className="rounded-md p-1 text-brand-ink hover:underline"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-              <div className="studio-canvas flex items-center justify-center rounded-lg p-2 sm:p-4">
-                <div className="relative inline-flex max-w-full items-center justify-center">
-                  <canvas
-                    ref={previewCanvasRef}
-                    onPointerDown={handleCanvasPointerDown}
-                    onPointerMove={handleCanvasPointerMove}
-                    onPointerUp={handleCanvasPointerUp}
-                    onPointerCancel={handleCanvasPointerUp}
-                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full touch-none rounded border border-brand-line ${
-                      originalImg ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-                    }`}
-                  />
-
-                  {showLayoutGrid && (
-                    <svg
-                      viewBox={`0 0 ${currentCanvasWidth} ${currentCanvasHeight}`}
-                      aria-label={`Overlay grid tata letak ${layoutGrid.columnCount} kolom ${layoutGrid.rowCount} baris dan zona aman logo 1X`}
-                      className="pointer-events-none absolute inset-0 h-full w-full rounded"
-                    >
-                      {/* Columns (10-col or 12-col per format spec) */}
-                      {layoutGrid.columns.map((col) => (
-                        <rect
-                          key={`col-${col.index}`}
-                          x={col.start}
-                          y={layoutGrid.innerY}
-                          width={col.size}
-                          height={layoutGrid.innerH}
-                          fill="none"
-                          stroke="#139BFA"
-                          strokeWidth={1.5}
-                        />
-                      ))}
-
-                      {/* 12 Rows */}
-                      {layoutGrid.rows.map((row) => (
-                        <rect
-                          key={`row-${row.index}`}
-                          x={layoutGrid.innerX}
-                          y={row.start}
-                          width={layoutGrid.innerW}
-                          height={row.size}
-                          fill="none"
-                          stroke="#05D1A8"
-                          strokeWidth={1.5}
-                        />
-                      ))}
-
-                      {/* Outer Margin Frame */}
-                      <rect
-                        x={layoutGrid.innerX}
-                        y={layoutGrid.innerY}
-                        width={layoutGrid.innerW}
-                        height={layoutGrid.innerH}
-                        fill="none"
-                        stroke="#FC482E"
-                        strokeWidth={2.5}
-                      />
-
-                      {/* 1X Logo Safe Zone & Co-Branding Lockup Boxes */}
-                      {activeLogoPlacement && (
-                        <g>
-                          <rect
-                            x={activeLogoPlacement.safeZoneBox.x}
-                            y={activeLogoPlacement.safeZoneBox.y}
-                            width={activeLogoPlacement.safeZoneBox.w}
-                            height={activeLogoPlacement.safeZoneBox.h}
-                            fill="none"
-                            stroke="#F8CC00"
-                            strokeWidth={2.5}
-                            strokeDasharray="10 6"
-                          />
-                          <rect
-                            x={activeLogoPlacement.logoBox.x}
-                            y={activeLogoPlacement.logoBox.y}
-                            width={activeLogoPlacement.logoBox.w}
-                            height={activeLogoPlacement.logoBox.h}
-                            fill="none"
-                            stroke="#05D1A8"
-                            strokeWidth={2}
-                          />
-                          {activeLogoPlacement.crestBox && (
-                            <rect
-                              x={activeLogoPlacement.crestBox.x}
-                              y={activeLogoPlacement.crestBox.y}
-                              width={activeLogoPlacement.crestBox.w}
-                              height={activeLogoPlacement.crestBox.h}
-                              fill="none"
-                              stroke="#139BFA"
-                              strokeWidth={2}
-                              strokeDasharray="6 4"
-                            />
-                          )}
-                          {activeLogoPlacement.partnerBox && (
-                            <rect
-                              x={activeLogoPlacement.partnerBox.x}
-                              y={activeLogoPlacement.partnerBox.y}
-                              width={activeLogoPlacement.partnerBox.w}
-                              height={activeLogoPlacement.partnerBox.h}
-                              fill="none"
-                              stroke="#9777C9"
-                              strokeWidth={2}
-                              strokeDasharray="6 4"
-                            />
-                          )}
-                        </g>
-                      )}
-                    </svg>
-                  )}
-                </div>
-              </div>
-
-              {showLayoutGrid && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand-line bg-brand-surface px-3 py-1.5 text-[11px] font-normal text-brand-quiet tabular-nums">
-                  <span>
-                    Grid{' '}
-                    <strong>
-                      {layoutGrid.columnCount} kol × {layoutGrid.rowCount} bar
-                    </strong>{' '}
-                    · Margin luar <strong>{layoutGrid.margin} px</strong> · Gutter{' '}
-                    <strong>{layoutGrid.gutter} px</strong>
-                  </span>
-                  {activeLogoPlacement && (
-                    <span>
-                      Zona aman <strong>1X = {Math.round(activeLogoPlacement.clearSpaceX)} px</strong>{' '}
-                      · Logo utama <strong>{Math.round(activeLogoPlacement.logoBox.w)} px</strong>
-                      {activeLogoPlacement.crestBox ? ' · Jaya Raya di kiri (≥1X)' : ''}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {renderError && (
-                <p className="mt-2 text-xs font-normal text-brand-ink">{renderError}</p>
-              )}
-
-              {exportError && <p role="alert" className="mt-2 text-xs">{exportError}</p>}
-
-              {/* Download Actions */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-normal text-brand-quiet">
-                  {!originalImg
-                    ? 'Tambahkan foto pada langkah 2 untuk mengunduh gambar.'
-                    : !isGeneratedPhoto && !rightsConfirmed
-                      ? 'Centang pernyataan hak guna foto pada langkah 2.'
-                      : isDownloadBlockedByWordLimit
-                        ? `Kurangi kalimat hingga maksimal ${WORD_LIMIT} kata untuk mengunduh.`
-                        : isAbadMissingRequiredHeadline
-                          ? 'Isi judul pada langkah 4 untuk mengunduh template H3.'
-                          : `Ukuran asli · ${currentCanvasWidth} × ${currentCanvasHeight} px`}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <CopyCaptionButton caption={family === '5-abad' ? abadSocialCaption : parsedCaption.isEmpty ? '' : parsedCaption.fullText} />
-                  <button
-                    type="button"
-                    onClick={() => void handleDownload('png')}
-                    disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-4 py-2.5 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Unduh PNG</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleDownload('jpg')}
-                    disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Unduh JPG</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>}
 
         {/* Batch CSV Upload & Multi-PNG ZIP Export */}

@@ -188,7 +188,54 @@ export function CitizenEditor({ active }: { active: boolean }) {
   const pendingSegmentation = style === 'B' && portrait && !isolated;
   if (!active) return null;
   return (
-    <section aria-label="Ekspresi pribadi" className="studio-citizen-workspace grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)] lg:items-start">
+    <section aria-label="Ekspresi pribadi" className="studio-citizen-workspace grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,380px)] lg:items-start">
+      <div className="studio-proof-shell min-w-0 lg:sticky lg:top-6">
+      <section className={`${section} studio-proof overflow-hidden`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold">Pratinjau potret</h2>
+          <p aria-live="polite" aria-atomic="true" className="w-full text-sm tabular-nums">
+            <span className="font-semibold">{format.label}</span>
+            {' · '}
+            <span className="whitespace-nowrap">{format.size.width} × {format.size.height} px</span>
+          </p>
+        </div>
+        <div className="studio-canvas mt-3 flex justify-center rounded-xl p-3 sm:p-5">
+          <canvas ref={preview} aria-label="Pratinjau potret Saya Jakarta"
+            className={`block h-auto max-w-full rounded border border-brand-line object-contain ${portrait ? 'max-h-[58vh]' : 'max-h-[clamp(10rem,calc(100svh_-_23rem),42svh)] lg:max-h-[58vh]'}`} />
+        </div>
+        {pendingSegmentation && (
+          <div role="status" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            {segmentError ? (
+              <>
+                <span>{segmentError}</span>
+                <button type="button" className={button} onClick={() => setSegmentAttempt(value => value + 1)}>
+                  Coba lagi
+                </button>
+              </>
+            ) : (
+              <><Loader2 size={16} className="animate-spin" /> Memisahkan subjek dari latar…</>
+            )}
+          </div>
+        )}
+        {(renderError || exportError) && <p role="alert" className="mt-2 text-sm">{renderError || exportError}</p>}
+        {portrait ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className={`${activeButton} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('png')}>
+              <Download size={16} /> Unduh PNG
+            </button>
+            <button type="button" className={`${button} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('jpg')}>
+              <Download size={16} /> Unduh JPG
+            </button>
+          </div>
+        ) : (
+          <a href="#citizen-photo-sources"
+            className={`${activeButton} mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 sm:w-auto`}>
+            <ImagePlus size={16} aria-hidden="true" /> Pilih foto
+          </a>
+        )}
+      </section>
+      </div>
+
       <div className="grid min-w-0 gap-5">
         <section className={section}>
           <h2 className="text-lg font-bold">Potret Saya Jakarta</h2>
@@ -310,51 +357,6 @@ export function CitizenEditor({ active }: { active: boolean }) {
           <div className="mt-2"><CopyCaptionButton caption={caption} /></div>
         </section>
       </div>
-
-      <section className={`${section} order-first lg:sticky lg:top-5 lg:order-last`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-bold">Pratinjau potret</h2>
-          <p aria-live="polite" aria-atomic="true" className="w-full text-sm tabular-nums">
-            <span className="font-semibold">{format.label}</span>
-            {' · '}
-            <span className="whitespace-nowrap">{format.size.width} × {format.size.height} px</span>
-          </p>
-        </div>
-        <div className="studio-canvas mt-3 flex justify-center rounded-xl p-3 sm:p-5">
-          <canvas ref={preview} aria-label="Pratinjau potret Saya Jakarta"
-            className={`block h-auto max-w-full rounded border border-brand-line object-contain ${portrait ? 'max-h-[58vh]' : 'max-h-[clamp(10rem,calc(100svh_-_23rem),42svh)] lg:max-h-[58vh]'}`} />
-        </div>
-        {pendingSegmentation && (
-          <div role="status" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            {segmentError ? (
-              <>
-                <span>{segmentError}</span>
-                <button type="button" className={button} onClick={() => setSegmentAttempt(value => value + 1)}>
-                  Coba lagi
-                </button>
-              </>
-            ) : (
-              <><Loader2 size={16} className="animate-spin" /> Memisahkan subjek dari latar…</>
-            )}
-          </div>
-        )}
-        {(renderError || exportError) && <p role="alert" className="mt-2 text-sm">{renderError || exportError}</p>}
-        {portrait ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={`${activeButton} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('png')}>
-              <Download size={16} /> Unduh PNG
-            </button>
-            <button type="button" className={`${button} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('jpg')}>
-              <Download size={16} /> Unduh JPG
-            </button>
-          </div>
-        ) : (
-          <a href="#citizen-photo-sources"
-            className={`${activeButton} mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 sm:w-auto`}>
-            <ImagePlus size={16} aria-hidden="true" /> Pilih foto
-          </a>
-        )}
-      </section>
     </section>
   );
 }
