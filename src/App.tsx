@@ -15,6 +15,7 @@ import {
   Quote,
   ScanFace,
   Loader2,
+  Maximize2,
   Moon,
   RotateCcw,
   Sparkles,
@@ -378,6 +379,8 @@ export default function App() {
 
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const enlargedPreviewRef = useRef<HTMLCanvasElement>(null);
+  const previewDialogRef = useRef<HTMLDialogElement>(null);
   const batchSectionRef = useRef<HTMLElement | null>(null);
   const cutoutJobRef = useRef(0);
   const photoLoadRef = useRef(0);
@@ -1272,6 +1275,19 @@ export default function App() {
   ]);
 
   // Direct canvas pointer drag for repositioning photo subject
+  const openEnlargedPreview = () => {
+    const source = previewCanvasRef.current;
+    const canvas = enlargedPreviewRef.current;
+    const dialog = previewDialogRef.current;
+    if (!source || !canvas || !dialog || dialog.open) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    canvas.width = source.width;
+    canvas.height = source.height;
+    context.drawImage(source, 0, 0);
+    dialog.showModal();
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!originalImg) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1605,8 +1621,7 @@ export default function App() {
                     <span className="font-semibold">
                       {family === '5-abad' ? activeAbadTemplate.name : activeLayout.name}
                     </span>
-                    <span className="whitespace-nowrap tabular-nums">
-                      <span aria-hidden="true" className="mr-2">·</span>
+                    <span className="studio-dimension-label whitespace-nowrap tabular-nums">
                       {currentCanvasWidth} × {currentCanvasHeight} px
                     </span>
                   </p>
@@ -1826,7 +1841,31 @@ export default function App() {
               {exportError && <p role="alert" className="mt-2 text-xs">{exportError}</p>}
 
               {/* Download Actions */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="studio-proof-actions mt-4">
+                <button type="button" onClick={openEnlargedPreview} className="studio-enlarge-preview">
+                  <Maximize2 size={16} strokeWidth={1.7} aria-hidden="true" />
+                  Perbesar pratinjau
+                </button>
+                <dialog ref={previewDialogRef} aria-labelledby="studio-enlarged-title" className="studio-preview-dialog">
+                  <div className="studio-preview-dialog-header">
+                    <div>
+                      <h2 id="studio-enlarged-title" className="text-lg font-semibold">Pratinjau desain</h2>
+                      <p className="text-sm tabular-nums text-brand-quiet">
+                        {family === '5-abad' ? activeAbadTemplate.name : activeLayout.name}
+                        {' · '}{currentCanvasWidth} × {currentCanvasHeight} px
+                      </p>
+                    </div>
+                    <form method="dialog">
+                      <button type="submit" aria-label="Tutup pratinjau" className="studio-close-preview">
+                        <X size={20} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </form>
+                  </div>
+                  <div className="studio-canvas flex justify-center rounded-lg p-3 sm:p-4">
+                    <canvas ref={enlargedPreviewRef} aria-label="Tampilan desain yang diperbesar" className="max-h-[72dvh] max-w-full rounded object-contain" />
+                  </div>
+                </dialog>
+                <div className="studio-export-bar">
                 <div className="text-xs font-normal text-brand-quiet">
                   {!originalImg
                     ? 'Tambahkan foto pada langkah 2 untuk mengunduh gambar.'
@@ -1862,6 +1901,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              </div>
             </div>
           </div>
 
@@ -1894,7 +1934,8 @@ export default function App() {
                               : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
                           }`}
                         >
-                          <div className="studio-format-sample flex h-20 w-full items-center justify-center overflow-hidden rounded-md p-2 sm:h-24">
+                          <div className="studio-format-sample relative flex h-20 w-full items-center justify-center overflow-hidden rounded-md p-2 sm:h-24">
+                            {selected && <span className="studio-format-check" aria-hidden="true"><Check size={12} strokeWidth={2} /></span>}
                             <LayoutThumbnail
                               layout={layout}
                               scheme={activeScheme}
