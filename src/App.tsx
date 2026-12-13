@@ -1,3 +1,4 @@
+import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -1413,7 +1414,7 @@ export default function App() {
     <div className="studio min-h-dvh text-brand-ink">
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
       <a className="studio-skip" href="#generator-workspace">Lewati ke generator</a>
-      <header className="studio-header">
+      <header id="studio-top" tabIndex={-1} className="studio-header">
         <div data-campaign={family} className="studio-nav-island mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           <img
             src="/assets/logo-saya-jakarta-white.svg"
@@ -2210,6 +2211,7 @@ export default function App() {
                   <div className="mt-2 grid grid-cols-2 gap-1.5">
                     {CO_BRANDING_SYSTEMS.map((sys) => {
                       const selected = sys.id === coBrandingSystem;
+                      const isCampaignLogo = sys.id === 'sistem-01';
                       return (
                         <button
                           key={sys.id}
@@ -2217,14 +2219,20 @@ export default function App() {
                           aria-pressed={selected}
                           onClick={() => setCoBrandingSystem(sys.id)}
                           title={sys.description}
-                          className="studio-option px-2.5 py-2 text-left"
+                          className="studio-option flex items-stretch overflow-hidden text-left"
                         >
-                          <div className="text-xs font-medium text-brand-ink">
-                            {sys.shortLabel}
-                          </div>
-                          <div className="mt-0.5 text-[10px] font-normal leading-tight text-brand-quiet">
-                            {sys.id === 'sistem-01' ? 'Logo 5 Abad' : 'Jaya Raya dan instansi'}
-                          </div>
+                          <span className="studio-cobrand-logo">
+                            <img
+                              src={isCampaignLogo ? '/assets/cobrand-5abad-white.svg' : '/assets/cobrand-jakarta-crest.svg'}
+                              alt=""
+                            />
+                          </span>
+                          <span className="min-w-0 self-center px-1.5 py-2 sm:px-2.5">
+                            <span className="block text-xs font-medium text-brand-ink">{sys.shortLabel}</span>
+                            <span className="mt-0.5 block text-[10px] font-normal leading-tight text-brand-quiet">
+                              {isCampaignLogo ? 'Logo 5 Abad' : 'Jaya Raya dan instansi'}
+                            </span>
+                          </span>
                         </button>
                       );
                     })}
@@ -3534,6 +3542,7 @@ export default function App() {
         />
         </div>
       </main>
+      <BackToTop dark={isDark} suspended={quickStoryOpen} />
     </div>
   );
 }
