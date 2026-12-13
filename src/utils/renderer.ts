@@ -659,15 +659,16 @@ export function buildResonanceOutlines(
   handBox: RectBox,
   stepOffsetPx: number,
   flipHorizontal = false,
+  verticalShiftPerRing = 0,
 ): Path2D[] {
-  const cacheKey = `${handBox.x.toFixed(2)},${handBox.y.toFixed(2)},${handBox.w.toFixed(2)},${handBox.h.toFixed(2)},${stepOffsetPx.toFixed(2)},${flipHorizontal ? 'flip' : 'norm'}`;
+  const cacheKey = `${handBox.x.toFixed(2)},${handBox.y.toFixed(2)},${handBox.w.toFixed(2)},${handBox.h.toFixed(2)},${stepOffsetPx.toFixed(2)},${verticalShiftPerRing.toFixed(2)},${flipHorizontal ? 'flip' : 'norm'}`;
   const cached = resonanceOutlineCache.get(cacheKey);
   if (cached) return cached;
 
   // Strictly locked to 5 concentric rings (no fewer than 5, no more than 5)
   const count = ABAD_RESONANCE.count;
   const maxOffset = count * stepOffsetPx;
-  const pad = Math.ceil(maxOffset + 18);
+  const pad = Math.ceil(maxOffset + count * Math.abs(verticalShiftPerRing) + 18);
   const originX = Math.floor(handBox.x - pad);
   const originY = Math.floor(handBox.y - pad);
   const fullW = Math.ceil(handBox.w + pad * 2);
@@ -695,7 +696,7 @@ export function buildResonanceOutlines(
     offCtx.clearRect(0, 0, w, h);
     offCtx.save();
     offCtx.scale(traceScale, traceScale);
-    offCtx.translate(-originX, -originY);
+    offCtx.translate(-originX, -originY + n * verticalShiftPerRing);
     offCtx.fillStyle = '#000000';
     offCtx.strokeStyle = '#000000';
     offCtx.lineJoin = 'round';
@@ -1435,11 +1436,21 @@ export async function renderAbadCanvas(
     if (guardrails.effectiveResonance && !handTransform.isCropped) {
       const refShorter = Math.min(sizeSpec.width, sizeSpec.height);
       const refScale = refShorter / ABAD_RESONANCE.baseCanvasWidth;
-      const stepOffset = ABAD_RESONANCE.baseOffsetPx * refScale;
+      // Fit the five contours to the social diagrams at 1080 px wide.
+      // Feed (p. 107) expands evenly. Story/Reels (p. 117) extends farther upward.
+      let stepOffset: number = ABAD_RESONANCE.baseOffsetPx;
+      let verticalShiftPerRing = 0;
+      if (sizeSpec.id === 'feed') {
+        stepOffset = 55;
+      } else if (sizeSpec.id === 'story') {
+        stepOffset = 64;
+        verticalShiftPerRing = -12;
+      }
       const outlines = buildResonanceOutlines(
         handTransform.unrotatedBox,
-        stepOffset,
+        stepOffset * refScale,
         handTransform.flipHorizontal,
+        verticalShiftPerRing * refScale,
       );
 
       if (outlines.length === ABAD_RESONANCE.count) {
