@@ -642,7 +642,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
       {/* Controls Bar: 1. CSV Upload, 2. Photos Upload, 3. Batch Treatment */}
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. CSV File Picker */}
-        <label className="flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {csvFileName ? csvFileName : 'Pilih berkas CSV'}
@@ -666,7 +666,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         </label>
 
         {/* 2. Multi-Photo Picker */}
-        <label className="flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {uploadedPhotos.length > 0
@@ -693,7 +693,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         </label>
 
         {/* 3. Batch Photo Treatment */}
-        <div className="flex min-w-0 flex-col justify-center rounded-lg border border-brand-line bg-brand-surface px-4 py-3">
+        <div className="studio-detail-card flex min-w-0 flex-col justify-center rounded-lg border border-brand-line bg-brand-surface px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-brand-ink">
               Perlakuan foto batch
@@ -1102,7 +1102,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-4 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 text-xs text-brand-quiet">
+        <div className="studio-detail-card mt-4 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 text-xs text-brand-quiet">
           Seret berkas CSV dan foto ke panel ini. Pilih <strong>Unduh contoh CSV</strong> untuk
           melihat kode format dan skema warna yang dapat digunakan.
         </div>

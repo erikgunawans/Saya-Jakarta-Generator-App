@@ -41,6 +41,10 @@
     --on-action: #fff;
     --focus-ring: #154dba;
     --studio-tray: #dde6f2;
+    --studio-light: #f8fbff;
+    --studio-depth: #bccce1;
+    --studio-glow: #bbdcd9;
+    --studio-shadow: #173c70;
     color-scheme: light;
   }
 
@@ -55,6 +59,10 @@
     --on-action: #0c2144;
     --focus-ring: #9bc5ff;
     --studio-tray: #223149;
+    --studio-light: #253653;
+    --studio-depth: #344e71;
+    --studio-glow: #203f45;
+    --studio-shadow: #060e1e;
     color-scheme: dark;
   }
 
@@ -94,10 +102,6 @@
 }
 
 @layer components {
-  .studio {
-    background: var(--page);
-  }
-
   .studio-intro {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(6rem, 32%);
@@ -256,22 +260,76 @@
     min-height: 2.75rem;
   }
 
-  .studio-format-sample {
-    background: var(--well);
+  .studio-editor-panel {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--studio-tray) 65%, transparent);
   }
 
-  .studio-format-sample svg {
-    max-height: 100%;
-    transition: transform 180ms ease-out;
+  .studio-branding {
+    --option-accent: #9678c7;
+    background: color-mix(in srgb, var(--option-accent) 9%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--option-accent) 28%, var(--surface));
   }
 
-  .studio-format[aria-pressed="true"] {
+  .studio-option {
+    --card-accent: var(--option-accent, #139bfa);
+    min-width: 0;
+    min-height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--card-accent) 27%, var(--line));
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--card-accent) 6%, var(--surface));
+    box-shadow: inset 0 0 0 2px var(--surface);
+  }
+
+  .studio-option:has(> .studio-option-sample):nth-child(3n + 2) {
+    --card-accent: #9678c7;
+  }
+
+  .studio-option:has(> .studio-option-sample):nth-child(3n + 3) {
+    --card-accent: #00b99a;
+  }
+
+  .studio-option[aria-pressed="true"] {
     border-color: var(--action);
-    box-shadow: inset 0 0 0 1px var(--action);
+    background: color-mix(in srgb, var(--card-accent) 13%, var(--surface));
+    box-shadow: inset 0 0 0 1px var(--action), inset 0 0 0 3px var(--surface);
+  }
+
+  .studio-option:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .studio-option-sample {
+    border-radius: 0.5rem;
+    background:
+      repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--card-accent) 14%, transparent) 8px 9px),
+      linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--card-accent) 21%, var(--surface)));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 20%, transparent);
+  }
+
+  .studio-option-sample svg {
+    max-height: 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .studio-option,
+    .studio-option-sample svg {
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .studio-option:active {
+      transform: scale(0.98);
+    }
+  }
+
+  @media (hover: hover) {
+    .studio-option:hover {
+      border-color: var(--action);
+    }
   }
 
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .studio-format:hover svg {
+    .studio-option:hover .studio-option-sample > svg {
       transform: scale(1.05);
     }
   }
@@ -586,7 +644,64 @@
 
 @layer components {
   .studio {
-    background: radial-gradient(ellipse at 50% 0, var(--surface), transparent 42rem), var(--page);
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 88% 12%, color-mix(in srgb, var(--studio-glow) 44%, transparent), transparent 52%),
+      radial-gradient(ellipse at 20% 0%, var(--studio-light), transparent 65%),
+      var(--page);
+  }
+
+  /* Static relief behind the workspace. Perspective gives the etched lines a vanishing point. */
+  .studio::before,
+  .studio::after {
+    position: fixed;
+    z-index: -1;
+    pointer-events: none;
+    content: '';
+  }
+
+  .studio::before {
+    inset: 15% 0 0;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 55px, var(--studio-depth) 55px 56px, var(--studio-light) 56px 57px),
+      repeating-linear-gradient(0deg, transparent 0 55px, var(--studio-depth) 55px 56px, var(--studio-light) 56px 57px);
+    mask-image: radial-gradient(ellipse at 50% 64%, #000 5%, transparent 70%);
+    transform: perspective(620px) rotateX(49deg);
+    opacity: 0.52;
+  }
+
+  .studio::after {
+    top: 12vh;
+    right: 0;
+    width: min(64vw, 60rem);
+    height: min(72vh, 43rem);
+    background: repeating-radial-gradient(
+      ellipse at 100% 35%,
+      transparent 0 24px,
+      var(--studio-depth) 26px,
+      var(--studio-light) 28px,
+      transparent 33px
+    );
+    mask-image: linear-gradient(105deg, transparent 22%, #000 88%);
+    opacity: 0.48;
+  }
+
+  @media (max-width: 639px) {
+    .studio::before {
+      opacity: 0.28;
+    }
+
+    .studio::after {
+      width: 100%;
+      opacity: 0.32;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .studio::before,
+    .studio::after {
+      display: none;
+    }
   }
 
   .studio-header {
@@ -605,7 +720,10 @@
   .studio-quick-shell {
     padding: 0.375rem;
     border-radius: 1.375rem;
-    background: var(--studio-tray);
+    background: linear-gradient(145deg, var(--studio-light), var(--studio-tray) 48%, var(--studio-depth));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--studio-light) 75%, white),
+      0 12px 28px -18px color-mix(in srgb, var(--studio-shadow) 45%, transparent);
   }
 
   .studio-intro {
@@ -615,7 +733,7 @@
     isolation: isolate;
     border: 0;
     border-radius: 1rem;
-    background: #101e36;
+    background: radial-gradient(ellipse at 15% 115%, #254575, transparent 70%), #101e36;
     color: #f5f8ff;
   }
 
@@ -673,8 +791,9 @@
   }
 
   .studio-hero-cta {
-    background: #e6efff;
+    background: linear-gradient(170deg, #f8fbff, #cbdfff);
     color: #162f59;
+    box-shadow: inset 0 1px #fff, 0 5px 14px #060e1e55;
   }
 
   .studio-edit-link {
@@ -712,7 +831,8 @@
   }
 
   .studio-canvas {
-    background: var(--well);
+    background: radial-gradient(ellipse at 50% 17%, var(--studio-light), var(--well) 72%);
+    box-shadow: inset 0 1px 5px color-mix(in srgb, var(--studio-shadow) 15%, transparent);
   }
 
   .studio-batch-jump {
@@ -891,5 +1011,50 @@
     justify-content: space-between;
     gap: 0.75rem;
     margin-bottom: 0.75rem;
+  }
+}
+
+@layer components {
+  /* Surface relief sits in a corner so the controls and text keep a quiet reading area. */
+  .studio :is(.studio-editor-panel, .studio-proof, .studio-nav-island, .studio-branding, .studio-detail-card, .studio-option) {
+    --relief-accent: var(--card-accent, var(--option-accent, var(--studio-depth)));
+    --relief-tint: 12%;
+    --relief-edge: color-mix(in srgb, var(--relief-accent) 24%, transparent);
+    --relief-light: color-mix(in srgb, var(--studio-light) 65%, transparent);
+    background-image:
+      repeating-radial-gradient(ellipse at 100% 0%, transparent 0 15px, var(--relief-edge) 16px, var(--relief-light) 17px, transparent 19px),
+      linear-gradient(145deg, var(--studio-light), var(--surface) 52%, color-mix(in srgb, var(--relief-accent) var(--relief-tint), var(--surface)));
+    background-size: min(42%, 13rem) min(100%, 7.5rem), 100% 100%;
+    background-position: top right, center;
+    background-repeat: no-repeat;
+  }
+
+  .studio :is(.studio-option, .studio-detail-card) {
+    background-size: min(52%, 7rem) min(100%, 4.5rem), 100% 100%;
+  }
+
+  .studio .studio-option[aria-pressed="true"] {
+    --relief-tint: 23%;
+  }
+
+  .studio :is(.studio-branding, .studio-quick-core) {
+    --option-accent: #9678c7;
+  }
+
+  .studio #batch-csv-export {
+    --option-accent: #00b99a;
+  }
+
+  .studio .studio-editor-panel {
+    box-shadow:
+      inset 0 1px 0 var(--relief-light),
+      0 0 0 3px color-mix(in srgb, var(--studio-tray) 65%, transparent),
+      0 10px 22px -16px color-mix(in srgb, var(--studio-shadow) 45%, transparent);
+  }
+
+  @media (forced-colors: active) {
+    .studio :is(.studio-editor-panel, .studio-proof, .studio-nav-island, .studio-branding, .studio-detail-card, .studio-option) {
+      background-image: none;
+    }
   }
 }

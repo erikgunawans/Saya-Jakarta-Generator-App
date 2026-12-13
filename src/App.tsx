@@ -1928,13 +1928,9 @@ export default function App() {
                           type="button"
                           aria-pressed={selected}
                           onClick={() => setLayoutId(layout.id)}
-                          className={`studio-format flex flex-col items-stretch gap-3 overflow-hidden rounded-lg border p-2 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex flex-col items-stretch gap-3 overflow-hidden p-2 text-left"
                         >
-                          <div className="studio-format-sample relative flex h-20 w-full items-center justify-center overflow-hidden rounded-md p-2 sm:h-24">
+                          <div className="studio-option-sample relative flex h-20 w-full items-center justify-center overflow-hidden rounded-md p-2 sm:h-24">
                             {selected && <span className="studio-format-check" aria-hidden="true"><Check size={12} strokeWidth={2} /></span>}
                             <LayoutThumbnail
                               layout={layout}
@@ -1968,12 +1964,9 @@ export default function App() {
                         <button
                           key={item.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => handleTreatmentChange(item.id)}
-                          className={`flex w-full items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left"
                         >
                           <div>
                             <div className="text-xs font-medium text-brand-ink">
@@ -2004,13 +1997,10 @@ export default function App() {
                         <button
                           key={scheme.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setSchemeId(scheme.id)}
                           title={scheme.name}
-                          className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex flex-col items-center gap-1.5 p-2"
                         >
                           <div className="grid grid-cols-2 gap-0.5 overflow-hidden rounded">
                             <span className={`h-3.5 w-3.5 ${SWATCH_BG_CLASS[scheme.photoPanel]}`} />
@@ -2045,14 +2035,12 @@ export default function App() {
                         <button
                           key={tpl.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => handleAbadTemplateChange(tpl.id)}
-                          className={`flex flex-col items-stretch gap-2 overflow-hidden rounded-lg border p-2.5 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex flex-col items-stretch gap-2 overflow-hidden p-2.5 text-left"
                         >
-                          <div className="flex h-16 w-full items-center justify-center rounded-md bg-brand-surface p-1.5">
+                          <div className="studio-option-sample relative flex h-16 w-full items-center justify-center p-1.5">
+                            {selected && <span className="studio-format-check" aria-hidden="true"><Check size={12} strokeWidth={2} /></span>}
                             <AbadThumbnail
                               templateId={tpl.id}
                               sizeSpec={activeAbadSize}
@@ -2150,17 +2138,14 @@ export default function App() {
                         <button
                           key={sz.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => {
                             setAbadSizeId(sz.id);
                             setAbadHandScale(undefined);
                           }}
-                          className={`flex flex-col items-stretch gap-2 overflow-hidden rounded-lg border p-2.5 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex flex-col items-stretch gap-2 overflow-hidden p-2.5 text-left"
                         >
-                          <div className="flex h-14 w-full items-center justify-center rounded bg-brand-surface p-1.5">
+                          <div className="studio-option-sample flex h-14 w-full items-center justify-center p-1.5">
                             <DeliverableFormatThumbnail
                               sizeSpec={sz}
                               background={abadBackground}
@@ -2173,7 +2158,7 @@ export default function App() {
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-start justify-between gap-1">
-                              <span className="truncate text-xs font-medium leading-snug text-brand-ink">
+                              <span className="min-w-0 wrap-break-word text-xs font-medium leading-snug text-brand-ink">
                                 {sz.name}
                               </span>
                               {selected && (
@@ -2183,7 +2168,7 @@ export default function App() {
                             <div className="mt-0.5 text-[11px] font-normal leading-tight text-brand-quiet tabular-nums">
                               {sz.description}
                             </div>
-                            <div className="mt-0.5 truncate text-[10px] font-normal text-brand-quiet tabular-nums">
+                            <div className="mt-0.5 text-[10px] font-normal leading-tight text-brand-quiet tabular-nums">
                               {sz.physicalSpec ?? sz.logoSpec.specLabel}
                             </div>
                           </div>
@@ -2193,7 +2178,7 @@ export default function App() {
                   </div>
 
                   {/* Active format grid & logo specification summary */}
-                  <div className="mt-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-quiet tabular-nums">
+                  <div className="studio-detail-card mt-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-quiet tabular-nums">
                     <div>
                       Grid <strong>{activeAbadSize.gridColumns} kol × 12 bar</strong> · Margin{' '}
                       <strong>{activeAbadSize.margin} px</strong> · Logo{' '}
@@ -2208,7 +2193,7 @@ export default function App() {
                 </div>
 
                 {/* Institutional Co-Branding Toggle: Sistem 01 vs. Sistem 02 */}
-                <div className="mt-5 rounded-lg border border-brand-line bg-brand-surface p-3.5">
+                <div className="studio-branding mt-5 rounded-xl p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-brand-ink">
                       Sistem ko-branding instansi
@@ -2225,13 +2210,10 @@ export default function App() {
                         <button
                           key={sys.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setCoBrandingSystem(sys.id)}
                           title={sys.description}
-                          className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option px-2.5 py-2 text-left"
                         >
                           <div className="text-xs font-medium text-brand-ink">
                             {sys.shortLabel}
@@ -2257,12 +2239,9 @@ export default function App() {
                               <button
                                 key={lkp.id}
                                 type="button"
+                                aria-pressed={selected}
                                 onClick={() => setCoBrandingLockup(lkp.id)}
-                                className={`flex w-full items-start justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
-                                  selected
-                                    ? 'border-[#139BFA] bg-brand-surface'
-                                    : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                                }`}
+                                className="studio-option flex w-full items-start justify-between gap-2 px-3 py-2 text-left"
                               >
                                 <div className="min-w-0">
                                   <div className="text-xs font-medium text-brand-ink">
@@ -2281,7 +2260,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2.5 rounded-lg border border-brand-line bg-brand-surface p-2.5">
+                      <div className="studio-detail-card flex items-center justify-between gap-2.5 rounded-lg border border-brand-line bg-brand-surface p-2.5">
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-brand-ink">
                             Logo mitra / BUMD / sponsor (opsional)
@@ -2349,12 +2328,9 @@ export default function App() {
                         <button
                           key={bg.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setAbadBackground(bg.id)}
-                          className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex items-center gap-2.5 px-3 py-2 text-left"
                         >
                           <span
                             className={`h-4 w-4 shrink-0 rounded border border-brand-line ${SWATCH_BG_CLASS[bg.id]}`}
@@ -2385,13 +2361,10 @@ export default function App() {
                         <button
                           key={col.id}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setAbadHandColor(col.id)}
                           title={`${col.label} (${col.hex})`}
-                          className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 transition-colors ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex flex-col items-center gap-1.5 p-2"
                         >
                           <span className={`h-5 w-5 rounded ${SWATCH_BG_CLASS[col.id]}`} />
                           <span className="text-[11px] font-medium text-brand-ink">
@@ -2434,14 +2407,11 @@ export default function App() {
                         <button
                           key={preset.id}
                           type="button"
+                          aria-pressed={selected}
                           disabled={blockedByH2}
                           onClick={() => handleAbadPresetChange(preset.id)}
                           title={preset.description}
-                          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                            selected
-                              ? 'border-[#139BFA] bg-brand-surface'
-                              : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                          }`}
+                          className="studio-option flex items-center justify-between gap-2 px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <div className="min-w-0">
                             <div className="truncate text-xs font-medium text-brand-ink">
@@ -2675,11 +2645,7 @@ export default function App() {
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => void handleSelectPreset(preset)}
-                        className={`group flex flex-col items-stretch overflow-hidden rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA] ${
-                          isSelected
-                            ? 'border-[#139BFA] bg-brand-surface'
-                            : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                        }`}
+                        className="studio-option group flex flex-col items-stretch overflow-hidden p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA]"
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-brand-surface">
                           {hasThumbFailed ? (
@@ -2873,7 +2839,7 @@ export default function App() {
                       </div>
                     </>
                   ) : (
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface p-3">
+                    <div className="studio-detail-card flex items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface p-3">
                       <span className="text-xs font-medium text-brand-ink">
                         {family === '5-abad'
                           ? abadTemplateId === 'H2'
@@ -2894,7 +2860,7 @@ export default function App() {
 
                   {/* Multimodal Vision Contrast & Clutter Analyzer Card */}
                   {isAnalyzingPhoto && (
-                    <div className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink">
+                    <div className="studio-detail-card flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink">
                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#139BFA]" />
                       <span>
                         Menganalisis luminansi &amp; keramaian sudut logo dengan Gemini Vision…
@@ -3079,6 +3045,7 @@ export default function App() {
                       <button
                         key={preset.id}
                         type="button"
+                        aria-pressed={selected}
                         role="radio"
                         aria-checked={selected}
                         onClick={() => {
@@ -3087,11 +3054,7 @@ export default function App() {
                             setPhotoFilterIntensity(100);
                           }
                         }}
-                        className={`group flex flex-col items-stretch overflow-hidden rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA] ${
-                          selected
-                            ? 'border-[#139BFA] bg-brand-surface'
-                            : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
-                        }`}
+                        className="studio-option group flex flex-col items-stretch overflow-hidden p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA]"
                       >
                         <div className="relative aspect-[16/10] w-full overflow-hidden rounded bg-brand-surface">
                           {originalUrl ? (
@@ -3262,7 +3225,7 @@ export default function App() {
                 </div>
 
                 {/* Story across 5 eras */}
-                <div className="mt-3.5 rounded-xl border border-[#139BFA] bg-brand-surface p-3.5">
+                <div className="studio-detail-card mt-3.5 rounded-xl border border-[#139BFA] bg-brand-surface p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-brand-ink">
                       <Sparkles className="h-3.5 w-3.5 text-[#139BFA]" />

@@ -446,14 +446,14 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
               </div>
             </div>
             <dl className="grid gap-2 sm:grid-cols-2">
-              <div className="min-w-0 rounded-lg border border-brand-line bg-brand-surface p-3">
+              <div className="studio-detail-card min-w-0 rounded-lg border border-brand-line bg-brand-surface p-3">
                 <dt className="text-sm font-semibold">Versi tersimpan</dt>
                 <dd className="mt-1 line-clamp-2 text-sm wrap-anywhere text-brand-quiet">
                   {conflict.current?.story.trim() ? parseCaption(conflict.current.story).fullText
                     : conflict.current ? 'Cerita belum ditulis.' : 'Tidak ada draf tersimpan.'}
                 </dd>
               </div>
-              <div className="min-w-0 rounded-lg border border-brand-line bg-brand-surface p-3">
+              <div className="studio-detail-card min-w-0 rounded-lg border border-brand-line bg-brand-surface p-3">
                 <dt className="text-sm font-semibold">Versi tab ini</dt>
                 <dd className="mt-1 line-clamp-2 text-sm wrap-anywhere text-brand-quiet">
                   {story.trim() ? caption.fullText : photoFile ? 'Cerita belum ditulis.' : 'Tidak ada perubahan di tab ini.'}
