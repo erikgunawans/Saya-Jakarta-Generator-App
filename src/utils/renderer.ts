@@ -977,10 +977,11 @@ function drawCampaignCanvas(
   });
   abadPlacement.logoAssetSrc = abadSrc;
 
-  // Keep the anniversary mark's clear space free of resonance and other artwork.
+  // Draw resonance beneath the transparent anniversary mark.
+  drawResonanceLines(ctx, layout, colors.quotePanelBg);
+
   ctx.save();
   clipOutsideLogo(ctx, layout.width, layout.height, abadPlacement);
-  drawResonanceLines(ctx, layout, colors.quotePanelBg);
 
   // 3. Circle
   ctx.fillStyle = PALETTE[colors.circleColor];
@@ -1427,9 +1428,7 @@ export async function renderAbadCanvas(
   const handHex = resolveStrictAbadAccentHex(handColor);
 
   if (templateId === 'H1' || templateId === 'H2') {
-    ctx.save();
-    clipOutsideLogo(ctx, sizeSpec.width, sizeSpec.height, logoPlacement);
-
+    // Draw resonance beneath the transparent logo without clipping its clear space.
     // 2. Exact 5-Ring Resonance Graphic ("Grafis Resonansi", Sections 3.4–3.9 & 3.16):
     // Automatically disabled & hidden on photographic backgrounds (H3), photo-mask mode (H2),
     // or whenever any cropped hand preset (Presets 2, 3, or 4) is active.
@@ -1468,6 +1467,9 @@ export async function renderAbadCanvas(
         ctx.restore();
       }
     }
+
+    ctx.save();
+    clipOutsideLogo(ctx, sizeSpec.width, sizeSpec.height, logoPlacement);
 
     // 3. Solid inner simplified 5-finger Hand Silhouette at 100% opacity (NEVER outline-only, NEVER tiled, NEVER <100% opacity)
     ctx.save();
