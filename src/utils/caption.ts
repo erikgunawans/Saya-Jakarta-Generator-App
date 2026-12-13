@@ -6,7 +6,7 @@ export { OFFICIAL_CAMPAIGN_HASHTAGS, ensureOfficialHashtags } from './campaignHa
 
 export interface CaptionToken {
   text: string;
-  weight: 500 | 700;
+  weight: 500 | 800;
 }
 
 export interface ParsedCaption {
@@ -99,9 +99,9 @@ export function parseCaption(rawMiddle: string): ParsedCaption {
 
   const displayMiddleWords = isEmpty ? ['…'] : middleWords;
   const tokens: CaptionToken[] = [
-    { text: 'Saya', weight: 700 },
+    { text: 'Saya', weight: 800 },
     ...displayMiddleWords.map((word) => ({ text: word, weight: 500 as const })),
-    { text: 'Jakarta.', weight: 700 },
+    { text: 'Jakarta.', weight: 800 },
   ];
 
   const fullText = tokens.map((t) => t.text).join(' ');

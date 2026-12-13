@@ -403,14 +403,15 @@ export const LOGO_ASSETS = {
 } as const;
 
 export function getAbadLogoSrc(bgKey: PaletteKey, lang: AbadLogoLang = 'id'): string {
+  if (lang === 'id') return '/assets/cobrand-5abad.svg';
   if (bgKey === 'white') {
-    return lang === 'en' ? LOGO_ASSETS.abadEnColor : LOGO_ASSETS.abadColor;
+    return LOGO_ASSETS.abadEnColor;
   }
   const contrast = getContrastTextKey(bgKey);
   if (contrast === 'ink') {
-    return lang === 'en' ? LOGO_ASSETS.abadEnBlack : LOGO_ASSETS.abadBlack;
+    return LOGO_ASSETS.abadEnBlack;
   }
-  return lang === 'en' ? LOGO_ASSETS.abadEnWhite : LOGO_ASSETS.abadWhite;
+  return LOGO_ASSETS.abadEnWhite;
 }
 
 export function getSayaJakartaLogoSrc(bgKey: PaletteKey): string {
@@ -419,7 +420,7 @@ export function getSayaJakartaLogoSrc(bgKey: PaletteKey): string {
 }
 
 export const WORD_LIMIT = 10;
-export const FONT_FAMILY = '"Familjen Grotesk", sans-serif';
+export const FONT_FAMILY = '"Plus Jakarta Sans", sans-serif';
 
 // ============================================================================
 // SECOND TEMPLATE FAMILY: "5 Abad Jakarta"
@@ -445,7 +446,7 @@ export const TEMPLATE_FAMILIES: { id: TemplateFamilyId; label: string; subtitle:
   },
 ];
 
-export const ABAD_FONT_FAMILY = FONT_FAMILY;
+export const ABAD_FONT_FAMILY = '"Familjen Grotesk", sans-serif';
 export const ABAD_HEADLINE_WEIGHT = 700 as const;
 export const ABAD_SUBHEADLINE_WEIGHT = 500 as const;
 export const ABAD_BODY_WEIGHT = 400 as const;

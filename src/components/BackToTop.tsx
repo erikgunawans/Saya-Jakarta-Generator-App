@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
+
+const BackToTopModel = lazy(() => import('./BackToTopModel'));
 
 export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boolean }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -72,8 +74,15 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
         header?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       }}
     >
-      <img src={dark ? '/assets/back-to-top-5abad-white.webp' : '/assets/back-to-top-5abad-black.webp'} alt="" />
-      <span aria-hidden="true"><ArrowUp size={16} strokeWidth={2} /></span>
+      <span className="studio-back-to-top-art" aria-hidden="true">
+        <img src={dark ? '/assets/back-to-top-5abad-white.webp' : '/assets/back-to-top-5abad-black.webp'} alt="" />
+        {corner && !suspended && (
+          <Suspense fallback={null}>
+            <BackToTopModel key={dark ? 'white' : 'black'} tone={dark ? 'white' : 'black'} />
+          </Suspense>
+        )}
+      </span>
+      <span className="studio-back-to-top-arrow" aria-hidden="true"><ArrowUp size={16} strokeWidth={2} /></span>
     </button>
   );
 }

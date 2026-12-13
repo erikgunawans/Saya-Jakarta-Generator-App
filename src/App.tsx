@@ -1414,8 +1414,8 @@ export default function App() {
     <div className="studio min-h-dvh text-brand-ink">
       {/* Top Workspace Bar with Atomic ID <-> EN Localization Switch */}
       <a className="studio-skip" href="#generator-workspace">Lewati ke generator</a>
-      <header id="studio-top" tabIndex={-1} className="studio-header">
-        <div data-campaign={family} className="studio-nav-island mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+      <header id="studio-top" tabIndex={-1} className="studio-header mx-auto max-w-7xl px-4 pt-2.5 sm:px-6">
+        <div data-campaign={family} className="studio-nav-island flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           <img
             src="/assets/logo-saya-jakarta-white.svg"
             alt="Saya Jakarta"
@@ -2223,7 +2223,7 @@ export default function App() {
                         >
                           <span className="studio-cobrand-logo">
                             <img
-                              src={isCampaignLogo ? '/assets/cobrand-5abad-white.svg' : '/assets/cobrand-jakarta-crest.svg'}
+                              src={isCampaignLogo ? '/assets/cobrand-5abad.svg' : '/assets/cobrand-jakarta-crest.svg'}
                               alt=""
                             />
                           </span>

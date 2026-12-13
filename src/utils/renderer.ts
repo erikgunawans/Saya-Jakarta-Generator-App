@@ -873,7 +873,10 @@ export async function renderCampaignCanvas(
 // Load fonts and logos once so interactive previews can draw on the input frame.
 export async function prepareCampaignCanvas(params: RenderParams) {
   const { layout, scheme, logoLang = 'id' } = params;
-  await ensureFontsLoaded();
+  await Promise.all([
+    document.fonts.load(`500 24px ${FONT_FAMILY}`),
+    document.fonts.load(`800 24px ${FONT_FAMILY}`),
+  ]);
 
   const colors = resolveSchemeColors(layout, scheme);
   const abadCenterX = layout.abad.x + layout.abad.w / 2;
@@ -973,12 +976,12 @@ function drawCampaignCanvas(
   });
   abadPlacement.logoAssetSrc = abadSrc;
 
-  // Resonance is a background layer visible through the transparent anniversary mark.
+  // Keep the anniversary mark's clear space free of resonance and other artwork.
+  ctx.save();
+  clipOutsideLogo(ctx, layout.width, layout.height, abadPlacement);
   drawResonanceLines(ctx, layout, colors.quotePanelBg);
 
   // 3. Circle
-  ctx.save();
-  clipOutsideLogo(ctx, layout.width, layout.height, abadPlacement);
   ctx.fillStyle = PALETTE[colors.circleColor];
   ctx.beginPath();
   ctx.arc(layout.circle.cx, layout.circle.cy, layout.circle.r, 0, Math.PI * 2);
@@ -1508,15 +1511,15 @@ export async function renderAbadCanvas(
         }
       }
 
-      // Crisp 35×60 mm ID Card photo slot border in active official accent hex
-      ctx.save();
-      ctx.strokeStyle = handHex;
-      ctx.lineWidth = 4;
+      // The border is a placement aid for an empty photo slot.
       if (!activePhoto) {
+        ctx.save();
+        ctx.strokeStyle = handHex;
+        ctx.lineWidth = 4;
         ctx.setLineDash([14, 10]);
+        ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
+        ctx.restore();
       }
-      ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
-      ctx.restore();
     } else if (templateId === 'H1') {
       const activePhoto = cutoutPhoto ?? originalPhoto;
       if (activePhoto && activePhoto.naturalWidth > 0 && activePhoto.naturalHeight > 0) {
