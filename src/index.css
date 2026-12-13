@@ -1288,3 +1288,46 @@
     border-color: var(--action);
   }
 }
+
+@layer components {
+  .studio-background-toggle {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border: 1px solid #ffffff55;
+    border-radius: 50%;
+    color: #fff;
+    background: #101e36;
+  }
+
+  .studio-background-toggle:hover {
+    background: #254575;
+  }
+
+  .studio-background-credit {
+    min-height: 1rem;
+    color: #e1ebfa;
+    font-size: 0.6875rem;
+  }
+
+  .studio-background-credit a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  @media (max-width: 639px), (min-width: 640px) and (max-width: 1023px) and (max-height: 500px) {
+    .studio-intro-art {
+      display: grid;
+      inset: 0;
+    }
+
+    .studio-intro-art::after {
+      background: linear-gradient(90deg, #101e36f5, #101e36bd);
+    }
+
+    .studio-intro-art .studio-campaign-mark {
+      display: none;
+    }
+  }
+}

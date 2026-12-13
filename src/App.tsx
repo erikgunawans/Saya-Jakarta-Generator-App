@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDown,
+  Pause,
+  Play,
   Check,
   Cpu,
   Download,
@@ -71,6 +73,11 @@ import {
   resolveAbadGraphicGuardrails,
 } from './templates';
 import studioJakarta from './assets/images/jakarta-studio.webp';
+import studioMonas from './assets/images/studio-monas.webp';
+import studioMrt from './assets/images/studio-mrt.webp';
+import studioKotaTua from './assets/images/preset_kota_tua_siang_1797077300111.jpg';
+import studioBetawi from './assets/images/preset_ikon_betawi_1797077300520.jpg';
+
 import { brandSentenceCase } from './utils/brand';
 import { QuickStory } from './components/QuickStory';
 import { CitizenEditor } from './components/CitizenEditor';
@@ -102,6 +109,14 @@ import {
   hasRealTransparency,
   segmentInBrowser,
 } from './utils/segmentation';
+
+const STUDIO_BACKGROUNDS = [
+  { src: studioJakarta, position: '55% 53%' },
+  { src: studioKotaTua, position: '58% 40%' },
+  { src: studioMonas, position: '50% 30%', credit: 'Indies1', source: 'https://commons.wikimedia.org/wiki/File:Jakarta_-_National_Monument.jpg' },
+  { src: studioBetawi, position: '50% 18%' },
+  { src: studioMrt, position: '66% 50%', credit: 'VulcanSphere', source: 'https://commons.wikimedia.org/wiki/File:Jakarta_MRT_train.jpg' },
+];
 
 const SWATCH_BG_CLASS: Record<PaletteKey, string> = {
   red: 'bg-[#FC482E]',
@@ -225,6 +240,35 @@ export default function App() {
 
   // Template Family switch above Step 1
   const [quickStoryOpen, setQuickStoryOpen] = useState(false);
+  const [backgroundIndex, setBackgroundIndex] = useState(0);
+  const [backgroundPaused, setBackgroundPaused] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const studioBackground = STUDIO_BACKGROUNDS[backgroundIndex];
+
+  useEffect(() => {
+    if (backgroundPaused || quickStoryOpen) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      for (let step = 1; step < STUDIO_BACKGROUNDS.length && !cancelled; step++) {
+        const nextIndex = (backgroundIndex + step) % STUDIO_BACKGROUNDS.length;
+        const nextImage = new Image();
+        nextImage.src = STUDIO_BACKGROUNDS[nextIndex].src;
+        try {
+          await nextImage.decode();
+        } catch {
+          continue;
+        }
+        if (!cancelled) setBackgroundIndex(nextIndex);
+        break;
+      }
+    }, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [backgroundIndex, backgroundPaused, quickStoryOpen]);
+
   const [quickStoryStarted, setQuickStoryStarted] = useState(false);
   const quickStoryLauncher = useRef<HTMLButtonElement>(null);
   const [family, setFamily] = useState<TemplateFamilyId>('saya-jakarta');
@@ -1536,10 +1580,26 @@ export default function App() {
                 {family === 'ekspresi-pribadi' ? 'Pilih foto' : 'Sesuaikan desain'}
                 <span className="studio-cta-icon"><ArrowDown aria-hidden="true" size={15} strokeWidth={1.65} /></span>
               </a>
+              <button
+                type="button"
+                className="studio-background-toggle"
+                aria-label={backgroundPaused ? 'Putar latar otomatis' : 'Jeda latar otomatis'}
+                title={backgroundPaused ? 'Putar latar otomatis' : 'Jeda latar otomatis'}
+                onClick={() => setBackgroundPaused(paused => !paused)}
+              >
+                {backgroundPaused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
+              </button>
+            </div>
+            <div className="studio-background-credit">
+              {studioBackground.source && <>
+                Foto <a href={studioBackground.source}>{studioBackground.credit} / Wikimedia Commons</a>
+                {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · dipotong
+              </>}
             </div>
           </div>
           <div className="studio-intro-art">
-            <img src={studioJakarta} alt="" className="studio-city-image" />
+            <img src={studioBackground.src} alt="" className="studio-city-image"
+              style={{ objectPosition: studioBackground.position }} />
             <img
               src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
               alt=""
