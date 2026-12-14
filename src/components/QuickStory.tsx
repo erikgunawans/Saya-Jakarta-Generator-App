@@ -26,7 +26,7 @@ function measureGesture(points: Map<number, Point>) {
     distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
   } : { anchor: first, distance: 1 };
 }
-const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-inverse px-4 py-2 font-semibold text-brand-inverse disabled:cursor-not-allowed';
+const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg studio-primary-action px-4 py-2 font-semibold';
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-line px-4 py-2 font-medium hover:underline';
 
 export function QuickStory({ active, onExit }: { active: boolean; onExit: () => void }) {

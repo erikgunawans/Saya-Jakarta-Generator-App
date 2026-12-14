@@ -749,7 +749,6 @@ export default function App() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setPhotoPickerVersion((v) => v + 1);
     await processUploadedFile(file);
   };
 
@@ -758,7 +757,6 @@ export default function App() {
     setIsDraggingFile(false);
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
-    setPhotoPickerVersion((v) => v + 1);
     await processUploadedFile(file);
   };
 
@@ -1971,7 +1969,7 @@ export default function App() {
                     type="button"
                     onClick={() => void handleDownload('png')}
                     disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-4 py-2.5 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg studio-primary-action px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     <Download className="h-4 w-4" />
                     <span>Unduh PNG</span>
@@ -2064,11 +2062,9 @@ export default function App() {
                               {item.description}
                             </div>
                           </div>
-                          {selected && (
-                            <span className="studio-treatment-art" aria-hidden="true">
-                              <Check className="studio-treatment-check" size={14} strokeWidth={2} />
-                            </span>
-                          )}
+                          <span className="studio-treatment-art" aria-hidden="true">
+                            {selected && <Check className="studio-treatment-check" size={14} strokeWidth={2} />}
+                          </span>
                         </button>
                       );
                     })}
@@ -2688,7 +2684,7 @@ export default function App() {
             {/* Step 2: Unggah foto */}
             <section className="studio-editor-panel rounded-xl border border-brand-line bg-brand-surface p-5">
               <h2 className="text-base font-bold tracking-tight text-brand-ink">
-                2. Unggah foto
+                2. Foto utama
               </h2>
 
               {/* Pre-upload Google privacy notice & official photography guidance */}
@@ -2724,128 +2720,119 @@ export default function App() {
                 </>
               )}
 
-              <PhotoSourceTabs
-                key={`${family}-${photoPickerVersion}`}
-                aspectRatio={photoAspectRatio(currentCanvasWidth, currentCanvasHeight)}
-                logoCorner={logoCorner}
-                onPhoto={(file, signal) => processUploadedFile(file, undefined, signal)}
-              >
-                <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {PRESET_PHOTOS.map((preset) => {
-                    const isSelected = selectedPresetId === preset.id;
-                    const isLoadingThis = loadingPresetId === preset.id;
-                    const hasThumbFailed = Boolean(failedPresetThumbs[preset.id]);
-
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => void handleSelectPreset(preset)}
-                        className="studio-option group flex flex-col items-stretch overflow-hidden p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA]"
-                      >
-                        <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-brand-surface">
-                          {hasThumbFailed ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-brand-surface p-2 text-center">
-                              <ImagePlus className="h-5 w-5 text-brand-quiet" />
-                              <span className="text-[11px] font-medium text-brand-ink">
-                                {preset.title}
-                              </span>
-                            </div>
-                          ) : (
-                            <img
-                              src={preset.thumbnailSrc}
-                              alt={preset.alt}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setFailedPresetThumbs((prev) => ({ ...prev, [preset.id]: true }))
-                              }
-                              className="h-full w-full object-cover"
-                            />
-                          )}
-
-                          {isLoadingThis && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-brand-inverse">
-                              <Loader2 className="h-5 w-5 animate-spin text-brand-inverse" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-medium leading-snug text-brand-ink">
-                              {preset.title}
-                            </div>
-                            <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">
-                              {preset.category}
-                            </div>
-                          </div>
-                          {isSelected && (
-                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#139BFA]" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </PhotoSourceTabs>
-
-              {/* Divider between preset gallery and device upload */}
-              <div className="mt-4 flex items-center gap-3">
-                <div className="flex-1 border-t border-brand-line" />
-                <span className="text-[11px] font-normal text-brand-quiet">
-                  Atau unggah dari perangkat
-                </span>
-                <div className="flex-1 border-t border-brand-line" />
-              </div>
-
-              {/* Upload dropzone / button */}
-              <div className="mt-3.5">
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (!isDraggingFile) setIsDraggingFile(true);
-                  }}
-                  onDragLeave={() => setIsDraggingFile(false)}
-                  onDrop={handlePhotoDrop}
-                  className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-4 text-center transition-colors ${
-                    isDraggingFile
-                      ? 'border-[#139BFA] bg-brand-surface'
-                      : 'border-brand-line bg-brand-surface hover:border-[#139BFA] hover:underline'
-                  }`}
+              <div className="studio-photo-source mt-4 rounded-xl border border-brand-line p-3">
+                <PhotoSourceTabs
+                  key={`${family}-${photoPickerVersion}`}
+                  aspectRatio={photoAspectRatio(currentCanvasWidth, currentCanvasHeight)}
+                  logoCorner={logoCorner}
+                  deviceUpload={
+                    <label
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!isDraggingFile) setIsDraggingFile(true);
+                      }}
+                      onDragLeave={() => setIsDraggingFile(false)}
+                      onDrop={handlePhotoDrop}
+                      className={`studio-photo-drop flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center transition-colors ${
+                        isDraggingFile
+                          ? 'border-[#139BFA] bg-brand-surface'
+                          : 'border-brand-line bg-brand-surface hover:border-[#139BFA]'
+                      }`}
+                    >
+                      <span className="studio-portrait-frame" aria-hidden="true">
+                        {originalUrl ? <img src={originalUrl} alt="" className="h-full w-full object-cover" /> : <Upload size={20} />}
+                      </span>
+                      <span className="studio-primary-action rounded-lg px-3 py-2 text-sm font-semibold">
+                        {originalUrl ? 'Ganti foto' : 'Pilih foto'}
+                      </span>
+                      <span className="text-[11px] font-normal text-brand-quiet">
+                        atau seret ke sini · JPG, PNG, atau WebP · disarankan sisi terpendek ≥ 1000 px
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handlePhotoUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                  }
+                  onPhoto={(file, signal) => processUploadedFile(file, undefined, signal)}
                 >
-                  <Upload className="h-5 w-5 text-brand-quiet" />
-                  <span className="text-xs font-medium text-brand-ink">
-                    {originalUrl && !selectedPresetId
-                      ? 'Ganti foto perangkat'
-                      : 'Pilih atau seret foto ke sini'}
-                  </span>
-                  <span className="text-[11px] font-normal text-brand-quiet">
-                    JPG, PNG, atau WebP · disarankan sisi terpendek ≥ 1000 px
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handlePhotoUpload}
-                    className="sr-only"
-                  />
-                </label>
-              </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {PRESET_PHOTOS.map((preset) => {
+                      const isSelected = selectedPresetId === preset.id;
+                      const isLoadingThis = loadingPresetId === preset.id;
+                      const hasThumbFailed = Boolean(failedPresetThumbs[preset.id]);
 
-              {/* Rights confirmation checkbox */}
-              {!isGeneratedPhoto && <label className="mt-3.5 flex items-start gap-2.5 text-xs font-medium text-brand-ink">
-                <input
-                  type="checkbox"
-                  checked={rightsConfirmed}
-                  onChange={(e) => setRightsConfirmed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-brand-line accent-[#139BFA]"
-                />
-                <span>
-                  {selectedPresetId
-                    ? 'Saya menggunakan foto contoh resmi kampanye ini sesuai ketentuan.'
-                    : 'Saya berhak menggunakan foto ini.'}
-                </span>
-              </label>}
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => void handleSelectPreset(preset)}
+                          className="studio-option group flex flex-col items-stretch overflow-hidden p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA]"
+                        >
+                          <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-brand-surface">
+                            {hasThumbFailed ? (
+                              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-brand-surface p-2 text-center">
+                                <ImagePlus className="h-5 w-5 text-brand-quiet" />
+                                <span className="text-[11px] font-medium text-brand-ink">
+                                  {preset.title}
+                                </span>
+                              </div>
+                            ) : (
+                              <img
+                                src={preset.thumbnailSrc}
+                                alt={preset.alt}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedPresetThumbs((prev) => ({ ...prev, [preset.id]: true }))
+                                }
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+
+                            {isLoadingThis && (
+                              <div className="absolute inset-0 flex items-center justify-center bg-brand-inverse">
+                                <Loader2 className="h-5 w-5 animate-spin text-brand-inverse" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
+                            <div className="min-w-0">
+                              <div className="break-words text-xs font-medium leading-snug text-brand-ink">
+                                {preset.title}
+                              </div>
+                              <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">
+                                {preset.category}
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#139BFA]" />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </PhotoSourceTabs>
+
+                {/* Rights confirmation checkbox */}
+                {!isGeneratedPhoto && <label className="mt-3.5 flex items-start gap-2.5 text-xs font-medium text-brand-ink">
+                  <input
+                    type="checkbox"
+                    checked={rightsConfirmed}
+                    onChange={(e) => setRightsConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-brand-line accent-[#139BFA]"
+                  />
+                  <span>
+                    {selectedPresetId
+                      ? 'Saya menggunakan foto contoh resmi kampanye ini sesuai ketentuan.'
+                      : 'Saya berhak menggunakan foto ini.'}
+                  </span>
+                </label>}
+              </div>
 
               {/* Low-res warning */}
               {lowResWarning !== null && (
@@ -3138,7 +3125,7 @@ export default function App() {
 
                         <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-medium leading-snug text-brand-ink">
+                            <div className="break-words text-xs font-medium leading-snug text-brand-ink">
                               {preset.label}
                             </div>
                             <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">

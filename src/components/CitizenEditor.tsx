@@ -220,7 +220,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
         {(renderError || exportError) && <p role="alert" className="mt-2 text-sm">{renderError || exportError}</p>}
         {portrait ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={`${activeButton} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('png')}>
+            <button type="button" className={`${button} studio-primary-action inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('png')}>
               <Download size={16} /> Unduh PNG
             </button>
             <button type="button" className={`${button} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('jpg')}>

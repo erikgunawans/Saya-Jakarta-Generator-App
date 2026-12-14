@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { ImagePlus, Search, Trash2 } from 'lucide-react';
 import logoFiles from './institutionLogos.json';
 
 const variants = { color: 'Warna', white: 'Putih', black: 'Hitam' } as const;
@@ -37,15 +37,24 @@ export function InstitutionLogoPicker({ selectedUrl, busy, error, onSelect, onUp
   const selected = catalog.find(({ files }) => Object.values(files).some(file => logoUrl(file) === selectedUrl));
 
   return (
-    <div className="mt-5 space-y-3 border-t border-brand-line pt-4" aria-busy={busy}>
-      <div>
-        <p className="text-xs font-medium text-brand-ink">Logo instansi (opsional)</p>
-        <p className="text-xs text-brand-quiet">Ditampilkan di sebelah kanan lambang Jaya Raya dengan tinggi sejajar.</p>
+    <div className="studio-institution-block mt-5 space-y-3 rounded-xl border border-brand-line p-3" aria-busy={busy}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="studio-logo-lockup" aria-hidden="true">
+          <img src="/assets/cobrand-jakarta-crest.svg" alt="" className="h-7 w-7 object-contain" />
+          <span className="studio-logo-slot" data-light-logo={selectedUrl?.endsWith('_light.svg') || undefined}>
+            {selectedUrl
+              ? <img src={selectedUrl} alt="" className="h-full w-full object-contain" />
+              : <ImagePlus size={16} />}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1 basis-32">
+          <p className="text-sm font-bold text-brand-ink">Logo instansi <span className="text-xs font-normal text-brand-quiet">· Opsional</span></p>
+          <p className="mt-0.5 text-xs text-brand-quiet">Tampil di samping lambang Jaya Raya.</p>
+        </div>
       </div>
 
       {selectedUrl && (
-        <div className="flex items-center gap-2 rounded-lg border border-brand-line p-2">
-          <img src={selectedUrl} alt="" className="h-8 w-16 rounded bg-slate-500 p-1 object-contain" />
+        <div className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface p-2">
           <span className="min-w-0 flex-1 text-xs text-brand-ink">{selected?.name ?? 'Logo unggahan'}</span>
           <button type="button" onClick={onRemove} aria-label="Hapus logo instansi" className="rounded-lg p-2 text-brand-ink">
             <Trash2 aria-hidden="true" size={16} />
@@ -54,7 +63,9 @@ export function InstitutionLogoPicker({ selectedUrl, busy, error, onSelect, onUp
       )}
 
       <details className="rounded-lg border border-brand-line bg-brand-surface p-2">
-        <summary className="cursor-pointer rounded-md p-2 text-sm font-medium text-brand-ink">Pilih dari daftar logo</summary>
+        <summary className="studio-logo-search">
+          <Search size={16} aria-hidden="true" /> Cari logo instansi
+        </summary>
         <div className="space-y-2 p-1">
           <label className="block text-xs text-brand-ink">
             Cari instansi
@@ -91,7 +102,7 @@ export function InstitutionLogoPicker({ selectedUrl, busy, error, onSelect, onUp
 
       <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 text-xs font-medium text-brand-ink focus-within:ring-2">
         <ImagePlus aria-hidden="true" size={16} />
-        Unggah logo
+        Unggah logo sendiri
         <input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" onChange={onUpload} disabled={busy} className="sr-only" />
       </label>
       {error && <p role="alert" className="text-xs text-brand-ink">{error}</p>}

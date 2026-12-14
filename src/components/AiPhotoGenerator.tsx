@@ -9,7 +9,7 @@ import {
 } from '../utils/photography';
 
 interface PhotoSourceDraft {
-  source: 'presets' | 'ai';
+  source: 'presets' | 'ai' | 'device';
   pillar: PhotoPillarId;
   prompt: string;
 }
@@ -191,19 +191,22 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
   );
 }
 
-const sources = [
+const photoSources = [
   { id: 'presets', label: 'Galeri prasetel' },
+  { id: 'device', label: 'Unggah foto' },
   { id: 'ai', label: 'Generator foto AI' },
 ] as const;
 
-export function PhotoSourceTabs({ children, ...generator }: AiPhotoGeneratorProps & { children: ReactNode }) {
+export function PhotoSourceTabs({ children, deviceUpload, ...generator }: AiPhotoGeneratorProps & { children: ReactNode; deviceUpload?: ReactNode }) {
   const id = useId();
   const localDraft = usePhotoSourceDraft();
-  const { value: { source }, update } = generator.draft ?? localDraft;
+  const { value, update } = generator.draft ?? localDraft;
+  const sources = deviceUpload ? photoSources : photoSources.filter(tab => tab.id !== 'device');
+  const source = value.source === 'device' && !deviceUpload ? 'presets' : value.source;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div>
-      <div role="tablist" aria-label="Sumber foto" className="mb-3 flex gap-2 border-b border-brand-line">
+      <div role="tablist" aria-label="Sumber foto" className="mb-3 flex flex-wrap gap-1 border-b border-brand-line">
         {sources.map((tab, index) => (
           <button
             key={tab.id}
@@ -218,11 +221,11 @@ export function PhotoSourceTabs({ children, ...generator }: AiPhotoGeneratorProp
             onKeyDown={(event) => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? sources.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + sources.length) % sources.length;
               update({ source: sources[next].id });
               tabs.current[next]?.focus();
             }}
-            className={`-mb-px border-b-2 px-2 py-2 text-xs font-medium text-brand-ink ${source === tab.id ? 'border-[#139BFA]' : 'border-transparent'}`}
+            className="studio-source-tab"
           >
             {tab.label}
           </button>
@@ -238,6 +241,7 @@ export function PhotoSourceTabs({ children, ...generator }: AiPhotoGeneratorProp
         >
           {source === tab.id && (tab.id === 'presets'
             ? children
+            : tab.id === 'device' ? deviceUpload
             : <AiPhotoGenerator key={`${generator.aspectRatio}-${generator.logoCorner}`} {...generator} />)}
         </div>
       ))}

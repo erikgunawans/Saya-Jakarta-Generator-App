@@ -630,7 +630,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
               type="button"
               onClick={handleClearBatch}
               disabled={isExportingZip}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-2 text-xs font-medium text-brand-quiet transition-colors hover:underline disabled:border-dashed whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-2 text-xs font-medium text-brand-quiet transition-colors hover:underline whitespace-nowrap shrink-0"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Bersihkan batch</span>
@@ -642,7 +642,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
       {/* Controls Bar: 1. CSV Upload, 2. Photos Upload, 3. Batch Treatment */}
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. CSV File Picker */}
-        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {csvFileName ? csvFileName : 'Pilih berkas CSV'}
@@ -666,7 +666,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         </label>
 
         {/* 2. Multi-Photo Picker */}
-        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {uploadedPhotos.length > 0
@@ -1081,7 +1081,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                     type="button"
                     disabled={readyRows.length === 0}
                     onClick={() => void handleExportZip(1)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-inverse px-4 py-2.5 text-xs font-medium text-brand-inverse transition-colors hover:underline disabled:cursor-not-allowed disabled:border disabled:border-dashed disabled:border-brand-line disabled:bg-brand-surface disabled:text-brand-quiet whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg studio-primary-action px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     <FolderArchive className="h-4 w-4" />
                     <span>Unduh ZIP ({readyRows.length} PNG)</span>
@@ -1091,7 +1091,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                     type="button"
                     disabled={readyRows.length === 0}
                     onClick={() => void handleExportZip(2)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:border disabled:border-dashed disabled:border-brand-line disabled:bg-brand-surface disabled:text-brand-quiet whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:border disabled:border-brand-line disabled:bg-brand-surface disabled:text-brand-quiet whitespace-nowrap shrink-0"
                   >
                     <Download className="h-4 w-4" />
                     <span>Unduh ZIP 2x</span>
