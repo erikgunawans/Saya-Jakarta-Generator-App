@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
+import { finishTumblerLogo, paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
 import blankDrinkwareUrl from '../assets/images/merchandise/blank-drinkware.png';
 import type { AbadSizeSpec } from '../templates';
 
@@ -94,20 +94,25 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
     const frame = frameRef.current;
     const photo = photoRef.current;
     if (!drinkware || !frame || !photo || !mockupEnabled || !photoCleared || inFlight.current || result) return;
-    if (!confirmPhotoTransfer(`Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`, 'Google Nano Banana 2 melalui fal.ai')) return;
+    const logoSide = requestedSide.current;
+    const fixedLogo = drinkware === 'merch-tumbler' && logoSide;
+    const transfer = fixedLogo ? 'Pencahayaan sisi logo (hanya foto tumbler kosong)' : `Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`;
+    if (!confirmPhotoTransfer(transfer, 'Google Nano Banana 2 melalui fal.ai')) return;
     const version = revision.current;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      const references = drinkwareReferenceImages(photo, frame, drinkware, requestedSide.current);
+      const references = drinkwareReferenceImages(photo, frame, drinkware, logoSide);
       const response = await fetch(`/api/${productName}-mockup`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...references, side: requestedSide.current ? 'logo' : 'graphic', photoConsent: PHOTO_NOTICE_VERSION }),
+        body: JSON.stringify({ ...references, side: logoSide ? 'logo' : 'graphic', photoConsent: PHOTO_NOTICE_VERSION }),
       });
       const data = await response.json();
       if (!response.ok || !data.imageDataUrl) throw new Error(data.error || 'Mockup AI belum tersedia.');
-      if (version === revision.current) setResult(data.imageDataUrl);
+      if (version !== revision.current) return;
+      const image = fixedLogo ? await finishTumblerLogo(photo, frame, data.imageDataUrl) : data.imageDataUrl;
+      if (version === revision.current) setResult(image);
     } catch (cause) {
       if (version === revision.current) setError(cause instanceof Error ? cause.message : 'Mockup AI belum tersedia.');
     } finally {
@@ -183,7 +188,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
             width={1000} height={740} className="block h-auto w-full max-w-[min(100%,81vh)] rounded-md" />
             </div>
             {result && <div className="grid min-w-0 content-start justify-items-center gap-1">
-              <span>Simulasi AI · Nano Banana 2</span>
+              <span>{drinkware === 'merch-tumbler' && side ? 'Pencahayaan AI · Logo sesuai desain cetak' : 'Simulasi AI · Nano Banana 2'}</span>
               <img src={result} alt={`Simulasi AI ${productName} pada sisi ${side ? 'logo' : 'grafis'}`} className="h-auto w-full rounded-md" />
             </div>}
           </div>

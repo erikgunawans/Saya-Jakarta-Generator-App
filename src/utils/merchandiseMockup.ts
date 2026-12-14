@@ -74,7 +74,7 @@ function drinkwareFace(artwork: HTMLCanvasElement, product: Drinkware, logoSide:
 }
 
 export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCanvasElement,
-  photo: HTMLImageElement, product: Drinkware, side: boolean) {
+  photo: HTMLImageElement, product: Drinkware, side: boolean, lighting?: HTMLCanvasElement) {
   const surface = DRINKWARE_PHOTOS[product];
   const angle = side ? 1 : 0;
   const cropX = surface.cropX[angle];
@@ -92,6 +92,11 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(photo, cropX, surface.cropY, surface.width, surface.height, 0, 0, width, height);
+
+  if (lighting) {
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.drawImage(lighting, 0, 0, width, height);
+  }
 
   // Each view samples its own half of the exported artwork. The tumbler
   // reverse uses the narrower lower section of the product.
@@ -120,6 +125,34 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
   ctx.restore();
 }
 
+// Transfer broad changes in illumination while preserving the photographed edges and print geometry.
+export async function finishTumblerLogo(photo: HTMLImageElement, frame: HTMLCanvasElement, aiImage: string) {
+  const generated = new Image();
+  generated.src = aiImage;
+  await generated.decode();
+  const surface = DRINKWARE_PHOTOS['merch-tumbler'];
+  const lighting = document.createElement('canvas');
+  lighting.width = 24;
+  lighting.height = Math.round(24 * surface.height / surface.width);
+  const ctx = lighting.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Kanvas tidak tersedia.');
+  const { width, height } = lighting;
+  ctx.drawImage(photo, surface.cropX[1], surface.cropY, surface.width, surface.height, 0, 0, width, height);
+  const original = ctx.getImageData(0, 0, width, height);
+  ctx.drawImage(generated, 0, 0, width, height);
+  const relit = ctx.getImageData(0, 0, width, height);
+  for (let i = 0; i < relit.data.length; i += 4) {
+    for (let channel = i; channel < i + 3; channel++) {
+      const delta = relit.data[channel] - original.data[channel];
+      relit.data[channel] = 128 + Math.max(-80, Math.min(80, delta));
+    }
+  }
+  ctx.putImageData(relit, 0, 0);
+  const result = document.createElement('canvas');
+  paintDrinkwareMockup(result, frame, photo, 'merch-tumbler', true, lighting);
+  return result.toDataURL('image/png');
+}
+
 export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasElement, product: Drinkware, logoSide: boolean) {
   const surface = DRINKWARE_PHOTOS[product];
   const reference = document.createElement('canvas');
@@ -130,6 +163,7 @@ export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLC
   context.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height,
     0, 0, surface.width, surface.height);
   const blank = reference.toDataURL('image/jpeg', 0.92);
+  if (product === 'merch-tumbler' && logoSide) return { blank, renderMode: 'lighting' };
   const face = drinkwareFace(artwork, product, logoSide);
   reference.width = Math.min(1000, face.width);
   reference.height = Math.round(reference.width * face.height / face.width);

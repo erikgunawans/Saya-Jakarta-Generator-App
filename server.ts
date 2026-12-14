@@ -227,12 +227,13 @@ app.post(['/api/mug-mockup', '/api/tumbler-mockup'], async (req, res) => {
   }
   const validReference = (value: unknown) => typeof value === 'string' && value.length <= 1_800_000
     && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
-  if (!validReference(blank) || !validReference(artwork)) {
+  const lightingOnly = tumbler && side === 'logo' && req.body.renderMode === 'lighting';
+  if (!validReference(blank) || (!lightingOnly && !validReference(artwork))) {
     res.status(400).json({ error: 'Dua referensi gambar produk tidak valid.' });
     return;
   }
   try {
-    res.json(await renderDrinkwareWithFal(blank, artwork, tumbler ? 'tumbler' : 'mug', side === 'logo'));
+    res.json(await renderDrinkwareWithFal(blank, lightingOnly ? undefined : artwork, tumbler ? 'tumbler' : 'mug', side === 'logo'));
   } catch (error) {
     const providerError = error instanceof ProviderError;
     res.status(providerError ? error.status : 502).json({
