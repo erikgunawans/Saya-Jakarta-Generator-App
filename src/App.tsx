@@ -2,7 +2,7 @@ import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type Merchan
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -472,6 +472,13 @@ export default function App() {
     origOffsetY: number;
   } | null>(null);
 
+  const selectedCutoutMode = useRef<CutoutApiMode | null>(null);
+  useLayoutEffect(() => {
+    // A photo may finish loading after the user has chosen another treatment.
+    selectedCutoutMode.current = family === '5-abad' && abadTemplateId === 'H1' ? 'subject'
+      : family === 'saya-jakarta' && treatment !== 'C' ? treatment : null;
+  }, [family, abadTemplateId, treatment]);
+
   const currentRequiresCutout =
     family === '5-abad' ? activeAbadTemplate.requiresCutout : activeTreatment.requiresCutout;
 
@@ -768,18 +775,13 @@ export default function App() {
     }
   };
 
-  const processUploadedFile = async (
-    file: File,
-    overrideMode?: {
-      family: TemplateFamilyId;
-      treatment: TreatmentId;
-      abadTemplateId?: AbadTemplateId;
-    },
-    generation?: AbortSignal,
-  ) => {
-    const targetFamily = overrideMode?.family ?? family;
-    const targetTreatment = overrideMode?.treatment ?? treatment;
-    const targetAbadTemplate = overrideMode?.abadTemplateId ?? abadTemplateId;
+  const cutNewPhoto = (img: HTMLImageElement) => {
+    const jobId = ++cutoutJobRef.current;
+    const mode = selectedCutoutMode.current;
+    if (mode) void runDeviceCutout(img, mode, jobId);
+  };
+
+  const processUploadedFile = async (file: File, generation?: AbortSignal) => {
     const loadId = ++photoLoadRef.current;
     setLoadingPresetId(null);
 
@@ -813,15 +815,7 @@ export default function App() {
       clearPhotoAnalysis();
       setRightsConfirmed(Boolean(generation));
 
-      if (targetFamily === '5-abad') {
-        if (targetAbadTemplate === 'H1') {
-          const jobId = ++cutoutJobRef.current;
-          void runDeviceCutout(img, 'subject', jobId);
-        }
-      } else if (targetTreatment === 'A' || targetTreatment === 'B') {
-        const jobId = ++cutoutJobRef.current;
-        void runDeviceCutout(img, targetTreatment, jobId);
-      }
+      cutNewPhoto(img);
     } catch {
       URL.revokeObjectURL(objectUrl);
       if (photoLoadRef.current === loadId && !generation?.aborted) {
@@ -924,15 +918,7 @@ export default function App() {
 
       clearPhotoAnalysis();
 
-      if (targetFamily === '5-abad') {
-        if (targetAbadTemplate === 'H1') {
-          const jobId = ++cutoutJobRef.current;
-          void runDeviceCutout(img, 'subject', jobId);
-        }
-      } else if (targetTreatment === 'A' || targetTreatment === 'B') {
-        const jobId = ++cutoutJobRef.current;
-        void runDeviceCutout(img, targetTreatment, jobId);
-      }
+      cutNewPhoto(img);
     } catch {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       if (photoLoadRef.current === loadId) {
@@ -977,7 +963,7 @@ export default function App() {
       if (params.photoSource.kind === 'preset') {
         void handleSelectPreset(params.photoSource.preset, overrideMode);
       } else {
-        void processUploadedFile(params.photoSource.file, overrideMode);
+        void processUploadedFile(params.photoSource.file);
       }
     } else {
       setFamily('saya-jakarta');
@@ -993,7 +979,7 @@ export default function App() {
       if (params.photoSource.kind === 'preset') {
         void handleSelectPreset(params.photoSource.preset, overrideMode);
       } else {
-        void processUploadedFile(params.photoSource.file, overrideMode);
+        void processUploadedFile(params.photoSource.file);
       }
     }
 
@@ -2871,7 +2857,7 @@ export default function App() {
                       />
                     </label>
                   }
-                  onPhoto={(file, signal) => processUploadedFile(file, undefined, signal)}
+                  onPhoto={(file, signal) => processUploadedFile(file, signal)}
                 >
                   <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {PRESET_PHOTOS.map((preset) => {
