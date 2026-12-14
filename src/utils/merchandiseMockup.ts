@@ -126,11 +126,11 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
 }
 
 // Transfer broad changes in illumination while preserving the photographed edges and print geometry.
-export async function finishTumblerLogo(photo: HTMLImageElement, frame: HTMLCanvasElement, aiImage: string) {
+export async function finishDrinkwareLogo(photo: HTMLImageElement, frame: HTMLCanvasElement, product: Drinkware, aiImage: string) {
   const generated = new Image();
   generated.src = aiImage;
   await generated.decode();
-  const surface = DRINKWARE_PHOTOS['merch-tumbler'];
+  const surface = DRINKWARE_PHOTOS[product];
   const lighting = document.createElement('canvas');
   lighting.width = 24;
   lighting.height = Math.round(24 * surface.height / surface.width);
@@ -149,7 +149,7 @@ export async function finishTumblerLogo(photo: HTMLImageElement, frame: HTMLCanv
   }
   ctx.putImageData(relit, 0, 0);
   const result = document.createElement('canvas');
-  paintDrinkwareMockup(result, frame, photo, 'merch-tumbler', true, lighting);
+  paintDrinkwareMockup(result, frame, photo, product, true, lighting);
   return result.toDataURL('image/png');
 }
 
@@ -163,7 +163,7 @@ export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLC
   context.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height,
     0, 0, surface.width, surface.height);
   const blank = reference.toDataURL('image/jpeg', 0.92);
-  if (product === 'merch-tumbler' && logoSide) return { blank, renderMode: 'lighting' };
+  if (logoSide) return { blank, renderMode: 'lighting' };
   const face = drinkwareFace(artwork, product, logoSide);
   reference.width = Math.min(1000, face.width);
   reference.height = Math.round(reference.width * face.height / face.width);

@@ -227,7 +227,7 @@ app.post(['/api/mug-mockup', '/api/tumbler-mockup'], async (req, res) => {
   }
   const validReference = (value: unknown) => typeof value === 'string' && value.length <= 1_800_000
     && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
-  const lightingOnly = tumbler && side === 'logo' && req.body.renderMode === 'lighting';
+  const lightingOnly = side === 'logo' && req.body.renderMode === 'lighting';
   if (!validReference(blank) || (!lightingOnly && !validReference(artwork))) {
     res.status(400).json({ error: 'Dua referensi gambar produk tidak valid.' });
     return;

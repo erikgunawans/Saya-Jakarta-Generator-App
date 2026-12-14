@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { finishTumblerLogo, paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
+import { finishDrinkwareLogo, paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
 import blankDrinkwareUrl from '../assets/images/merchandise/blank-drinkware.png';
 import type { AbadSizeSpec } from '../templates';
 
@@ -95,8 +95,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
     const photo = photoRef.current;
     if (!drinkware || !frame || !photo || !mockupEnabled || !photoCleared || inFlight.current || result) return;
     const logoSide = requestedSide.current;
-    const fixedLogo = drinkware === 'merch-tumbler' && logoSide;
-    const transfer = fixedLogo ? 'Pencahayaan sisi logo (hanya foto tumbler kosong)' : `Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`;
+    const transfer = logoSide ? `Pencahayaan sisi logo (hanya foto ${productName} kosong)` : `Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`;
     if (!confirmPhotoTransfer(transfer, 'Google Nano Banana 2 melalui fal.ai')) return;
     const version = revision.current;
     inFlight.current = true;
@@ -111,7 +110,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
       const data = await response.json();
       if (!response.ok || !data.imageDataUrl) throw new Error(data.error || 'Mockup AI belum tersedia.');
       if (version !== revision.current) return;
-      const image = fixedLogo ? await finishTumblerLogo(photo, frame, data.imageDataUrl) : data.imageDataUrl;
+      const image = logoSide ? await finishDrinkwareLogo(photo, frame, drinkware, data.imageDataUrl) : data.imageDataUrl;
       if (version === revision.current) setResult(image);
     } catch (cause) {
       if (version === revision.current) setError(cause instanceof Error ? cause.message : 'Mockup AI belum tersedia.');
@@ -188,7 +187,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
             width={1000} height={740} className="block h-auto w-full max-w-[min(100%,81vh)] rounded-md" />
             </div>
             {result && <div className="grid min-w-0 content-start justify-items-center gap-1">
-              <span>{drinkware === 'merch-tumbler' && side ? 'Pencahayaan AI · Logo sesuai desain cetak' : 'Simulasi AI · Nano Banana 2'}</span>
+              <span>{side ? 'Pencahayaan AI · Logo sesuai desain cetak' : 'Simulasi AI · Nano Banana 2'}</span>
               <img src={result} alt={`Simulasi AI ${productName} pada sisi ${side ? 'logo' : 'grafis'}`} className="h-auto w-full rounded-md" />
             </div>}
           </div>
