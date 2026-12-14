@@ -62,6 +62,27 @@ export async function generateWithFal(prompt: string, ratio: PhotoAspectRatio, e
   return { imageDataUrl, model };
 }
 
+export async function refineWithFal(image: string, portrait: boolean) {
+  const key = process.env.FAL_KEY;
+  if (!key) throw new ProviderError(503, 'fal.ai');
+  const response = await fetch('https://fal.run/fal-ai/birefnet/v2', {
+    method: 'POST',
+    headers: { Authorization: `Key ${key}`, 'Content-Type': 'application/json', 'X-Fal-Store-IO': '0' },
+    body: JSON.stringify({
+      image_url: image, model: portrait ? 'Portrait' : 'General Use (Heavy)',
+      mask_only: true, output_format: 'png', sync_mode: true,
+    }),
+    signal: AbortSignal.timeout(50_000),
+  });
+  if (!response.ok) throw new ProviderError(response.status, 'fal.ai');
+  const result = await response.json() as { image?: { url?: string } };
+  const mask = result.image?.url;
+  if (!mask || mask.length > 4_000_000 || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(mask)) {
+    throw new ProviderError(502, 'fal.ai');
+  }
+  return { mask };
+}
+
 export async function renderDrinkwareWithFal(blank: string, artwork: string | undefined, product: 'mug' | 'tumbler', logoSide: boolean) {
   const key = process.env.FAL_KEY;
   if (!key) throw new ProviderError(503, 'fal.ai');

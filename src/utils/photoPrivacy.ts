@@ -2,6 +2,7 @@ export const PHOTO_NOTICE_VERSION = 'photo-cloud-v1';
 
 export interface PhotoPrivacyConfig {
   cloudEnabled: boolean;
+  refinementAvailable?: boolean;
   mugMockupAvailable?: boolean;
   tumblerMockupAvailable?: boolean;
   controller: string;

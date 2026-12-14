@@ -8,7 +8,7 @@
   },
   "rewrites": [
     { "source": "/auth/:path*", "destination": "/api/dispatch?studioRoute=auth/:path*" },
-    { "source": "/api/:action(suggest|mug-mockup|tumbler-mockup|generate-image|cutout|citizen-caption|generate-copy|localize-copy|analyze-photo)", "destination": "/api/dispatch?studioRoute=api/:action" },
+    { "source": "/api/:action(suggest|mug-mockup|tumbler-mockup|generate-image|refine-cutout|cutout|citizen-caption|generate-copy|localize-copy|analyze-photo)", "destination": "/api/dispatch?studioRoute=api/:action" },
     { "source": "/privacy/config", "destination": "/api/dispatch?studioRoute=privacy/config" },
     { "source": "/privasi", "destination": "/index.html" },
     { "source": "/masuk", "destination": "/index.html" },

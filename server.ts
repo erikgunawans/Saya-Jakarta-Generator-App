@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { auth, requireSession } from './auth.ts';
 import { PHOTO_NOTICE_VERSION } from './src/utils/photoPrivacy.ts';
-import { campaignTextProvider, generateWithFal, renderDrinkwareWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
+import { campaignTextProvider, generateWithFal, refineWithFal, renderDrinkwareWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
 import { brandSentenceCase } from './src/utils/brand.ts';
 import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
 import {
@@ -39,6 +39,8 @@ function photoPrivacyConfig() {
   const cloudEnabled = contactConfigured && process.env.PHOTO_CLOUD_APPROVED === 'true';
   return {
     cloudEnabled,
+    refinementAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
+      && (cloudEnabled || process.env.CUTOUT_REFINEMENT_APPROVED === 'true'),
     mugMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
       && (cloudEnabled || process.env.MUG_MOCKUP_APPROVED === 'true'),
     tumblerMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
@@ -54,7 +56,7 @@ app.get('/privacy/config', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(photoPrivacyConfig());
 });
 
-function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'mugMockupAvailable' | 'tumblerMockupAvailable' = 'cloudEnabled') {
+function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'refinementAvailable' | 'mugMockupAvailable' | 'tumblerMockupAvailable' = 'cloudEnabled') {
   res.set('Cache-Control', 'no-store');
   if (!photoPrivacyConfig()[feature]) {
     res.status(403).json({ error: 'Pemrosesan foto di cloud belum diaktifkan. Gunakan pemrosesan di perangkat.' });
@@ -314,6 +316,23 @@ app.post('/api/generate-image', async (req, res) => {
     } else {
       res.status(502).json({ error: 'Layanan pembuatan foto belum tersedia. Periksa konfigurasi model dan coba lagi.' });
     }
+  }
+});
+
+app.post('/api/refine-cutout', async (req, res) => {
+  if (!requirePhotoConsent(req, res, 'refinementAvailable')) return;
+  const { imageBase64, treatment, mimeType } = req.body;
+  if (!['A', 'B', 'subject'].includes(treatment) || mimeType !== 'image/jpeg'
+    || typeof imageBase64 !== 'string' || imageBase64.length > 3_900_000
+    || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    res.status(400).json({ error: 'Foto atau pilihan potongan tidak valid.' });
+    return;
+  }
+  try {
+    res.json(await refineWithFal(`data:image/jpeg;base64,${imageBase64}`, treatment === 'A'));
+  } catch (error) {
+    res.status(error instanceof ProviderError && error.status === 429 ? 429 : 502)
+      .json({ error: 'Perbaikan tepi belum berhasil. Silakan coba lagi.' });
   }
 });
 

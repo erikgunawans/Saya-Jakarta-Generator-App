@@ -97,7 +97,7 @@ interface CachedPhotoAssets {
   file: File;
   cutoutByMode: Partial<
     Record<
-      'A' | 'B',
+      'A' | 'B' | 'subject',
       {
         cutoutImg: HTMLImageElement;
         cutoutMetrics: SubjectMetrics;
@@ -115,7 +115,7 @@ function loadImageFromUrl(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function computeCutoutForBatch(img: HTMLImageElement, mode: 'A' | 'B') {
+async function computeCutoutForBatch(img: HTMLImageElement, mode: 'A' | 'B' | 'subject') {
   const deviceDataUrl = await segmentInBrowser(img, mode);
   const cutImg = await loadImageFromUrl(deviceDataUrl);
   return {
@@ -394,7 +394,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         const needsCutout = isAbadRow
           ? effAbadTemplate === 'H1'
           : effTreatment === 'A' || effTreatment === 'B';
-        const cutoutMode: 'A' | 'B' = !isAbadRow && effTreatment === 'B' ? 'B' : 'A';
+        const cutoutMode: 'A' | 'B' | 'subject' = isAbadRow ? 'subject' : effTreatment === 'B' ? 'B' : 'A';
 
         if (needsCutout) {
           let cachedCutout = photoAssets.cutoutByMode[cutoutMode];

@@ -203,8 +203,7 @@ async function getSegmenter(mode: 'A' | 'B'): Promise<ImageSegmenter> {
   if (!objectSegmenterPromise) {
     objectSegmenterPromise = ImageSegmenter.createFromOptions({ wasmLoaderPath, wasmBinaryPath }, {
       baseOptions: {
-        modelAssetPath:
-          'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/latest/deeplab_v3.tflite',
+        modelAssetPath: '/assets/deeplab-v3-v1.tflite',
         delegate: 'CPU',
       },
       runningMode: 'IMAGE',
@@ -418,10 +417,43 @@ function refinePersonEdges(alpha: Uint8Array, image: ImageData) {
   }
 }
 
+export class PersonNotDetected extends Error {
+  constructor() {
+    super('Orang belum terdeteksi.');
+  }
+}
+
+// A large selfie mask alone can mistake a tower for a portrait. Check that its
+// confident core overlaps the independently classified person in DeepLab.
+async function verifyPerson(canvas: HTMLCanvasElement, scores: Float32Array, width: number, height: number) {
+  const segmenter = await getSegmenter('B');
+  const person = segmenter.getLabels().indexOf('person');
+  const result = segmenter.segment(canvas);
+  try {
+    const mask = result.categoryMask;
+    if (!mask || person < 0) throw new Error('Pemeriksaan orang belum tersedia.');
+    const categories = mask.getAsUint8Array();
+    let confident = 0;
+    let matching = 0;
+    for (let y = 0; y < height; y++) {
+      const row = Math.floor((y + 0.5) * mask.height / height) * mask.width;
+      for (let x = 0; x < width; x++) {
+        if (scores[y * width + x] < 0.8) continue;
+        confident++;
+        if (categories[row + Math.floor((x + 0.5) * mask.width / width)] === person) matching++;
+      }
+    }
+    if (matching < scores.length * 0.012 || matching < confident * 0.45) throw new PersonNotDetected();
+  } finally {
+    result.close();
+  }
+}
+
 async function extractForeground(
   sourceImg: HTMLImageElement,
   treatment: 'A' | 'B',
   onModelReady?: () => void,
+  requirePerson = false,
 ): Promise<string> {
   const maxDim = 1400;
   const scale = Math.min(1, maxDim / Math.max(sourceImg.naturalWidth, sourceImg.naturalHeight));
@@ -445,8 +477,12 @@ async function extractForeground(
   const noSubject = 'Subjek belum dapat dipisahkan. Coba potret yang lebih jelas atau unggah PNG transparan.';
   try {
     const mask = result.confidenceMasks?.[result.confidenceMasks.length > 1 ? 1 : 0] ?? result.categoryMask;
-    if (!mask) throw new Error(noSubject);
+    if (!mask) throw requirePerson ? new PersonNotDetected() : new Error(noSubject);
     const confidence = result.confidenceMasks?.length ? mask.getAsFloat32Array() : null;
+    if (requirePerson) {
+      if (!confidence) throw new PersonNotDetected();
+      await verifyPerson(workCanvas, confidence, mask.width, mask.height);
+    }
     const categories = confidence ? null : mask.getAsUint8Array();
     const imageData = ctx.getImageData(0, 0, w, h);
     const alpha = new Uint8Array(w * h);
@@ -485,7 +521,7 @@ async function extractForeground(
       if (imageData.data[i * 4 + 3] > 24) visible++;
     }
     const clear = alpha.length - visible;
-    if (Math.min(visible, clear) < w * h * 0.015) throw new Error(noSubject);
+    if (Math.min(visible, clear) < w * h * 0.015) throw requirePerson ? new PersonNotDetected() : new Error(noSubject);
     ctx.putImageData(imageData, 0, 0);
     return workCanvas.toDataURL('image/png');
   } finally {
@@ -495,10 +531,14 @@ async function extractForeground(
 
 export async function segmentInBrowser(
   sourceImg: HTMLImageElement,
-  treatment: 'A' | 'B',
+  treatment: 'A' | 'B' | 'subject',
 ): Promise<string> {
+  if (treatment === 'A') {
+    if (hasRealTransparency(sourceImg, 24)) return sourceImg.src;
+    return extractForeground(sourceImg, 'A', undefined, true);
+  }
   try {
-    return await extractForeground(sourceImg, treatment);
+    return await extractForeground(sourceImg, treatment === 'subject' ? 'A' : 'B');
   } catch {
     return fallbackForegroundExtraction(sourceImg);
   }
@@ -518,4 +558,32 @@ export async function segmentCitizenPortrait(source: HTMLImageElement, onModelRe
   image.src = await extractForeground(source, 'A', onModelReady);
   await image.decode();
   return { image, metrics: computeSubjectMetrics(image) };
+}
+
+/** Apply the returned grayscale mask to the source colours, preserving existing transparency. */
+export function applyRefinementMask(source: HTMLImageElement, mask: HTMLImageElement): string {
+  const scale = Math.min(1, 3200 / Math.max(source.naturalWidth, source.naturalHeight));
+  const canvas = document.createElement('canvas');
+  const w = canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+  const h = canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Kanvas tidak tersedia.');
+  ctx.drawImage(mask, 0, 0, w, h);
+  const grayscale = ctx.getImageData(0, 0, w, h).data;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(source, 0, 0, w, h);
+  const original = ctx.getImageData(0, 0, w, h);
+  let foreground = 0;
+  let background = 0;
+  for (let i = 0; i < grayscale.length; i += 4) {
+    const alpha = Math.round(original.data[i + 3] * grayscale[i] / 255);
+    original.data[i + 3] = alpha;
+    if (alpha > 128) foreground++;
+    if (alpha < 32) background++;
+  }
+  if (Math.min(foreground, background) < w * h * 0.015) {
+    throw new Error('Subjek terlalu kecil atau batasnya belum jelas. Coba foto yang lebih dekat.');
+  }
+  ctx.putImageData(original, 0, 0);
+  return canvas.toDataURL('image/png');
 }

@@ -123,6 +123,8 @@ import {
   computeSubjectMetrics,
   hasRealTransparency,
   segmentInBrowser,
+  PersonNotDetected,
+  applyRefinementMask,
 } from './utils/segmentation';
 
 // Physical mockups from Chapter 5 of the 5 Abad Jakarta visual identity guideline.
@@ -164,7 +166,7 @@ const CANVAS_ASPECT_CLASS: Record<LayoutId, string> = {
   S1: 'aspect-[9/16]',
 };
 
-type CutoutSource = 'none' | 'gemini' | 'device';
+type CutoutSource = 'none' | 'gemini' | 'device' | 'fal';
 type CutoutApiMode = 'A' | 'B' | 'subject';
 
 interface PhotoVisionAnalysis {
@@ -538,9 +540,13 @@ export default function App() {
   const runDeviceCutout = useCallback(
     async (img: HTMLImageElement, targetMode: CutoutApiMode, jobId: number, notice?: string) => {
       setIsProcessingCutout(true);
-      const browserMode: 'A' | 'B' = targetMode === 'B' ? 'B' : 'A';
+      setCutoutImg(null);
+      setCutoutUrl(null);
+      setCutoutMetrics(null);
+      setCutoutSource('none');
+      setCutoutNotice(null);
       try {
-        const resultDataUrl = await segmentInBrowser(img, browserMode);
+        const resultDataUrl = await segmentInBrowser(img, targetMode);
         if (cutoutJobRef.current !== jobId) return;
         const cutImg = await loadImageElement(resultDataUrl);
         if (cutoutJobRef.current !== jobId) return;
@@ -553,7 +559,7 @@ export default function App() {
       } catch (err) {
         if (cutoutJobRef.current !== jobId) return;
         setCutoutNotice(
-          err instanceof Error
+          err instanceof PersonNotDetected ? err.message : err instanceof Error
             ? `Pemotongan di perangkat gagal: ${err.message}`
             : 'Pemotongan di perangkat gagal.',
         );
@@ -627,8 +633,44 @@ export default function App() {
     [runDeviceCutout],
   );
 
+  const handleRefineEdges = async () => {
+    if (!originalImg || !photoPrivacy?.refinementAvailable || !currentRequiresCutout ||
+      isProcessingCutout || (!rightsConfirmed && !isGeneratedPhoto)) return;
+    if (!confirmPhotoTransfer('Perbaiki tepi', 'fal.ai (BiRefNet v2)')) return;
+    const job = ++cutoutJobRef.current;
+    setIsProcessingCutout(true);
+    setCutoutNotice('Memperbaiki tepi foto…');
+    try {
+      const payload = await prepareUploadForApi(originalImg);
+      if (job !== cutoutJobRef.current) return;
+      const response = await fetch('/api/refine-cutout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, treatment: family === '5-abad' ? 'subject' : treatment, photoConsent: PHOTO_NOTICE_VERSION }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.mask) throw new Error(data.error || 'Masker belum tersedia.');
+      const mask = await loadImageElement(data.mask);
+      if (job !== cutoutJobRef.current) return;
+      const url = applyRefinementMask(originalImg, mask);
+      const refined = await loadImageElement(url);
+      if (job !== cutoutJobRef.current) return;
+      setCutoutImg(refined);
+      setCutoutUrl(url);
+      setCutoutMetrics(computeSubjectMetrics(refined));
+      setCutoutSource('fal');
+      setCutoutNotice('Tepi diperbaiki dengan BiRefNet v2.');
+    } catch (error) {
+      if (job === cutoutJobRef.current) setCutoutNotice(error instanceof Error ? error.message : 'Perbaikan tepi gagal.');
+    } finally {
+      if (job === cutoutJobRef.current) setIsProcessingCutout(false);
+    }
+  };
+
   const handleFamilyChange = (nextFamily: TemplateFamilyId) => {
     if (nextFamily === family) return;
+    ++cutoutJobRef.current;
+    setIsProcessingCutout(false);
     setFamily(nextFamily);
     setExportError('');
     if (nextFamily === 'ekspresi-pribadi') return;
@@ -636,7 +678,7 @@ export default function App() {
     setPhotoOffsetY(0);
     setPhotoScalePct(100);
 
-    if (originalImg && originalFile && !cutoutImg && !isProcessingCutout) {
+    if (originalImg && originalFile) {
       if (nextFamily === '5-abad' && abadTemplateId === 'H1') {
         const jobId = ++cutoutJobRef.current;
         void runDeviceCutout(originalImg, 'subject', jobId);
@@ -966,6 +1008,9 @@ export default function App() {
   };
 
   const handleTreatmentChange = (nextTreatment: TreatmentId) => {
+    ++cutoutJobRef.current;
+    setIsProcessingCutout(false);
+    setCutoutNotice(null);
     setTreatment(nextTreatment);
     setPhotoOffsetX(0);
     setPhotoOffsetY(0);
@@ -978,6 +1023,8 @@ export default function App() {
   };
 
   const handleAbadTemplateChange = (nextTemplate: AbadTemplateId) => {
+    ++cutoutJobRef.current;
+    setIsProcessingCutout(false);
     setAbadTemplateId(nextTemplate);
     setPhotoOffsetX(0);
     setPhotoOffsetY(0);
@@ -992,7 +1039,7 @@ export default function App() {
       setAbadHandPreset('halfRight');
     }
 
-    if (nextTemplate === 'H1' && originalImg && originalFile && !cutoutImg && !isProcessingCutout) {
+    if (nextTemplate === 'H1' && originalImg && originalFile && !cutoutImg) {
       const jobId = ++cutoutJobRef.current;
       void runDeviceCutout(originalImg, 'subject', jobId);
     }
@@ -1421,11 +1468,13 @@ export default function App() {
   const isAbadMissingRequiredHeadline =
     family === '5-abad' && !isDrinkware && activeAbadTemplate.headlineRequired && !abadHeadline.trim();
 
+  const needsPersonCutout = family === 'saya-jakarta' && treatment === 'A' && !cutoutImg;
   const canDownload =
     Boolean(originalImg) &&
     (isGeneratedPhoto || rightsConfirmed) &&
     !isDownloadBlockedByWordLimit &&
     !isAbadMissingRequiredHeadline &&
+    !needsPersonCutout &&
     !isProcessingCutout &&
     !isExporting;
 
@@ -2014,6 +2063,8 @@ export default function App() {
                     ? 'Tambahkan foto pada langkah 2 untuk mengunduh gambar.'
                     : !isGeneratedPhoto && !rightsConfirmed
                       ? 'Centang pernyataan hak guna foto pada langkah 2.'
+                      : needsPersonCutout && !isProcessingCutout
+                        ? 'Pilih potongan lain atau perbaiki tepi pada langkah 2 untuk mengunduh.'
                       : isDownloadBlockedByWordLimit
                         ? `Kurangi kalimat hingga maksimal ${WORD_LIMIT} kata untuk mengunduh.`
                         : isAbadMissingRequiredHeadline
@@ -2972,7 +3023,7 @@ export default function App() {
                       </div>
 
                       {cutoutNotice && (
-                        <p className="text-[11px] font-normal text-brand-quiet">
+                        <p role="status" className="text-xs text-brand-ink">
                           {cutoutNotice}
                           {cutoutSource === 'gemini'
                             ? ' (Gemini)'
@@ -2982,7 +3033,22 @@ export default function App() {
                         </p>
                       )}
 
+                      {family === 'saya-jakarta' && treatment !== 'C' && !isProcessingCutout && (!cutoutImg || treatment === 'B') && (
+                        <div className="flex flex-wrap gap-2" aria-label="Pilihan untuk foto ini">
+                          {(['B', 'C'] as const).filter(id => id !== treatment).map(id => (
+                            <button key={id} type="button" className="min-h-11 rounded-lg border border-brand-line px-3 text-xs font-medium"
+                              onClick={() => handleTreatmentChange(id)}>
+                              {id === 'B' ? 'Potong benda' : 'Foto dalam lingkaran'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
+                        {photoPrivacy?.refinementAvailable && (
+                          <button type="button" className="min-h-11 rounded-lg border border-brand-line px-3 text-xs font-medium disabled:opacity-50"
+                            disabled={isProcessingCutout || (!rightsConfirmed && !isGeneratedPhoto)}
+                            onClick={handleRefineEdges}>Perbaiki tepi</button>
+                        )}
                         <button
                           type="button"
                           onClick={handleDeviceRedo}
