@@ -2529,7 +2529,7 @@ function Studio() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                     {ABAD_BACKGROUNDS.map((bg) => {
                       const selected = bg.id === abadBackground;
                       return (
@@ -2543,7 +2543,7 @@ function Studio() {
                           <span
                             className={`h-4 w-4 shrink-0 rounded border border-brand-line ${SWATCH_BG_CLASS[bg.id]}`}
                           />
-                          <span className="text-xs font-medium text-brand-ink">
+                          <span className="min-w-0 wrap-anywhere text-xs font-medium text-brand-ink">
                             {bg.label}
                           </span>
                         </button>
@@ -2896,6 +2896,8 @@ function Studio() {
                             ) : (
                               <img
                                 src={preset.thumbnailSrc}
+                                loading="lazy"
+                                decoding="async"
                                 alt={preset.alt}
                                 referrerPolicy="no-referrer"
                                 onError={() =>
@@ -3642,7 +3644,7 @@ function Studio() {
 
                 {/* Social Media Post Caption + Official Hashtags */}
                 <div className="mt-4 border-t border-brand-line pt-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="abad-social-caption"
                       className="text-xs font-medium text-brand-ink"

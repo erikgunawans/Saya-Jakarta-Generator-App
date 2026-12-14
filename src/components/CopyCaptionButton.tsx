@@ -49,15 +49,15 @@ export function CopyCaptionButton({ caption }: { caption: string }) {
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={copy}
         disabled={!caption.trim()}
-        className="inline-flex items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink hover:border-[#139BFA] disabled:opacity-40"
+        className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink hover:border-[#139BFA] disabled:opacity-40"
       >
         {result?.copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
-        Salin keterangan dan tagar
+        <span className="min-w-0 wrap-anywhere">Salin keterangan dan tagar</span>
       </button>
       <span role="status" className="text-xs text-brand-ink">
         {result && (result.copied ? 'Tersalin.' : 'Gagal menyalin. Periksa izin papan klip.')}
