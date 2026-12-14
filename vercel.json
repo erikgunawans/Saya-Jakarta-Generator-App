@@ -7,7 +7,7 @@
     "api/dispatch.ts": { "maxDuration": 60 }
   },
   "rewrites": [
-    { "source": "/hp", "destination": "/demo/saya-jakarta-demo-hp.mp4" },
+    { "source": "/hp", "destination": "/demo/hp.html" },
     { "source": "/auth/:path*", "destination": "/api/dispatch?studioRoute=auth/:path*" },
     { "source": "/api/:action(suggest|mug-mockup|tumbler-mockup|generate-image|refine-cutout|cutout|citizen-caption|generate-copy|localize-copy|analyze-photo)", "destination": "/api/dispatch?studioRoute=api/:action" },
     { "source": "/privacy/config", "destination": "/api/dispatch?studioRoute=privacy/config" },

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10252d">
+  <title>Demo HP · Saya Jakarta</title>
+  <meta name="description" content="Ikuti cara membuat dan menyimpan poster Saya Jakarta dari ponsel.">
+  <meta property="og:title" content="Demo HP · Saya Jakarta">
+  <meta property="og:image" content="https://www.saya-jakarta.my.id/demo/poster.jpg">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #10252d; color: #fff9e8; font: 1rem system-ui, sans-serif; }
+    main {
+      height: 100vh; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    video { display: block; width: 100%; height: 100%; object-fit: contain; }
+    nav { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .55rem; }
+    button, a { font: inherit; font-weight: 650; color: inherit; padding: .65rem 1rem; min-height: 44px; }
+    button { border: 0; border-radius: 2rem; background: #ffda69; color: #10252d; cursor: pointer; }
+    :focus-visible { outline: 3px solid #84dccc; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <video id="demo" controls autoplay muted playsinline preload="auto" poster="/demo/poster.jpg?v=sampul-qr" aria-label="Panduan membuat poster Saya Jakarta di HP">
+      <source src="/demo/saya-jakarta-demo-hp.mp4?v=galeri-desktop" type="video/mp4">
+      <track kind="captions" src="/demo/takarir-id.vtt?v=galeri-desktop" srclang="id" label="Bahasa Indonesia">
+      <a href="/demo/saya-jakarta-demo-hp.mp4">Tonton demo HP</a>
+    </video>
+    <nav aria-label="Kontrol panduan">
+      <button id="action" type="button" hidden>Aktifkan suara</button>
+      <a href="/">Buka Saya Jakarta</a>
+    </nav>
+  </main>
+  <script>
+    const video = document.getElementById('demo');
+    const action = document.getElementById('action');
+    function refresh() {
+      action.hidden = !video.paused && !video.muted;
+      action.textContent = video.ended ? 'Putar ulang' : video.paused ? 'Putar video' : 'Aktifkan suara';
+    }
+    for (const event of ['playing', 'pause', 'volumechange', 'ended']) {
+      video.addEventListener(event, refresh);
+    }
+    action.addEventListener('click', () => {
+      video.muted = false;
+      if (video.paused) video.play().catch(refresh);
+      refresh();
+    });
+    video.play().catch(refresh);
+  </script>
+</body>
+</html>
