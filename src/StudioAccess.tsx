@@ -51,9 +51,9 @@ const demos = {
   desktop: {
     title: 'Demo desktop',
     description: 'Pilih atau unggah logo instansi, lalu lihat desain pada mug.',
-    src: '/demo/saya-jakarta-demo-desktop.mp4?v=alamat-studio',
-    poster: '/demo/poster-desktop.jpg',
-    captions: '/demo/takarir-desktop-id.vtt',
+    src: '/demo/saya-jakarta-demo-desktop.mp4?v=sampul-qr',
+    poster: '/demo/poster-desktop.jpg?v=sampul-qr',
+    captions: '/demo/takarir-desktop-id.vtt?v=sampul-qr',
     icon: Monitor,
   },
 } as const;
