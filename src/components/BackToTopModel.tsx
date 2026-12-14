@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AmbientLight, Box3, DirectionalLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  AmbientLight, Box3, DirectionalLight, Group, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -26,6 +26,11 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
     scene.add(key);
     const controller = new AbortController();
     let releaseModel: (() => void) | undefined;
+    let frame = 0;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const button = canvas.closest('button');
+    const pivot = new Group();
+    scene.add(pivot);
     const draw = () => {
       if (!releaseModel) return;
       const { clientWidth, clientHeight } = canvas;
@@ -61,17 +66,40 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
       const bounds = new Box3().setFromObject(model.scene);
       const size = bounds.getSize(new Vector3());
       model.scene.position.sub(bounds.getCenter(new Vector3()));
-      scene.add(model.scene);
+      pivot.add(model.scene);
       const distance = Math.max(size.y, size.x / 1.73) / (2 * Math.tan(Math.PI * 31 / 360)) * 1.12 + size.z / 2;
       camera.position.set(distance * 0.12, distance * 0.08, distance);
       camera.lookAt(0, 0, 0);
       releaseModel = release;
       draw();
       setReady(true);
+
+      const cycle = 5200;
+      const turnDuration = 1500;
+      let start = performance.now();
+      let lastProgress = 0;
+      const animate = (now: number) => {
+        frame = requestAnimationFrame(animate);
+        const paused = motion.matches || document.hidden || button?.matches(':hover, :focus-visible');
+        const elapsed = (now - start) % cycle;
+        if (paused) start = now;
+        const progress = paused || elapsed < cycle - turnDuration
+          ? 0
+          : (elapsed - (cycle - turnDuration)) / turnDuration;
+        if (progress === lastProgress) return;
+        lastProgress = progress;
+        const eased = progress * progress * (3 - 2 * progress);
+        pivot.rotation.y = eased * 2 * Math.PI;
+        pivot.rotation.z = -Math.sin(progress * 2 * Math.PI) * 0.12;
+        pivot.position.y = Math.sin(progress * Math.PI) * size.y * 0.14;
+        renderer.render(scene, camera);
+      };
+      frame = requestAnimationFrame(animate);
     };
     void load().catch(() => {});
     return () => {
       controller.abort();
+      cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       releaseModel?.();

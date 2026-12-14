@@ -5,7 +5,7 @@ const BackToTopModel = lazy(() => import('./BackToTopModel'));
 
 export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boolean }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [corner, setCorner] = useState<'left' | 'right' | null>(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const button = buttonRef.current;
@@ -16,13 +16,11 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
     let frame = 0;
     const update = () => {
       if (header.getBoundingClientRect().bottom > 0) {
-        setCorner(null);
+        setVisible(false);
         return;
       }
 
       const rect = button.getBoundingClientRect();
-      const viewportWidth = document.documentElement.clientWidth;
-      const inset = Math.min(rect.left, viewportWidth - rect.right);
       const isClear = (left: number) => {
         for (const x of [left + 3, left + rect.width / 2, left + rect.width - 3]) {
           for (const y of [rect.top + 3, rect.top + rect.height / 2, rect.bottom - 3]) {
@@ -36,10 +34,7 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
         return true;
       };
 
-      const left = viewportWidth >= 1024;
-      const first = left ? inset : viewportWidth - inset - rect.width;
-      const second = left ? viewportWidth - inset - rect.width : inset;
-      setCorner(isClear(first) ? (left ? 'left' : 'right') : isClear(second) ? (left ? 'right' : 'left') : null);
+      setVisible(isClear(rect.left));
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -64,8 +59,7 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
       ref={buttonRef}
       type="button"
       className="studio-back-to-top"
-      data-corner={corner ?? 'left'}
-      data-visible={Boolean(corner) && !suspended}
+      data-visible={visible && !suspended}
       aria-label="Kembali ke atas"
       title="Kembali ke atas"
       onClick={() => {
@@ -76,7 +70,7 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
     >
       <span className="studio-back-to-top-art" aria-hidden="true">
         <img src={dark ? '/assets/back-to-top-5abad-white.webp' : '/assets/back-to-top-5abad-black.webp'} alt="" />
-        {corner && !suspended && (
+        {visible && !suspended && (
           <Suspense fallback={null}>
             <BackToTopModel key={dark ? 'white' : 'black'} tone={dark ? 'white' : 'black'} />
           </Suspense>

@@ -75,6 +75,10 @@ import {
   resolveAbadGraphicGuardrails,
 } from './templates';
 import studioJakarta from './assets/images/jakarta-studio.webp';
+import studioSejak from './assets/images/studio-sejak-1527.png';
+import studioEnergi from './assets/images/studio-energi-2027.png';
+import studioTransjakarta from './assets/images/studio-transjakarta.webp';
+import studioAbangNone from './assets/images/studio-abang-none.webp';
 import studioMonas from './assets/images/studio-monas.webp';
 import studioMrt from './assets/images/studio-mrt.webp';
 import studioKotaTua from './assets/images/preset_kota_tua_siang_1797077300111.jpg';
@@ -88,6 +92,13 @@ import { PhotoSourceTabs, photoAspectRatio } from './components/AiPhotoGenerator
 import { downloadCanvasImage, type ImageFormat } from './utils/exportImage';
 import { AbadThumbnail } from './components/AbadThumbnail';
 import { BatchCsvSection, BatchPreviewPayload } from './components/BatchCsvSection';
+import merchIdcard from './assets/images/merchandise/idcard.webp';
+import merchTotebag from './assets/images/merchandise/totebag.webp';
+import merchMug from './assets/images/merchandise/mug.webp';
+import merchNotebook from './assets/images/merchandise/notebook.webp';
+import merchTumbler from './assets/images/merchandise/tumbler.webp';
+import merchEmoney from './assets/images/merchandise/emoney.webp';
+import type { AbadSizeSpec } from './templates';
 import { DeliverableFormatThumbnail, LayoutThumbnail } from './components/LayoutThumbnail';
 import {
   OFFICIAL_CAMPAIGN_HASHTAGS,
@@ -112,8 +123,22 @@ import {
   segmentInBrowser,
 } from './utils/segmentation';
 
+// Physical mockups from Chapter 5 of the 5 Abad Jakarta visual identity guideline.
+const MERCHANDISE_MOCKUPS: Readonly<Partial<Record<AbadSizeSpec['id'], string>>> = {
+  'merch-idcard': merchIdcard, // p. 149
+  'merch-totebag': merchTotebag, // p. 157
+  'merch-mug': merchMug, // p. 159
+  'merch-notebook': merchNotebook, // p. 161
+  'merch-tumbler': merchTumbler, // p. 163
+  'merch-emoney': merchEmoney, // p. 167
+};
+
 const STUDIO_BACKGROUNDS = [
   { src: studioJakarta, position: '55% 53%' },
+  { src: studioEnergi, position: '42% 50%', banner: true },
+  { src: studioSejak, position: '61% 50%', banner: true },
+  { src: studioTransjakarta, position: '61% 58%' },
+  { src: studioAbangNone, position: '49% 22%', crop: 'letterbox' },
   { src: studioKotaTua, position: '58% 40%' },
   { src: studioMonas, position: '50% 30%', credit: 'Indies1', source: 'https://commons.wikimedia.org/wiki/File:Jakarta_-_National_Monument.jpg' },
   { src: studioBetawi, position: '50% 18%' },
@@ -1620,14 +1645,17 @@ export default function App() {
               </>}
             </div>
           </div>
-          <div className="studio-intro-art">
+          <div className="studio-intro-art" data-banner={Boolean(studioBackground.banner)}>
             <img src={studioBackground.src} alt="" className="studio-city-image"
+              data-crop={studioBackground.crop}
               style={{ objectPosition: studioBackground.position }} />
-            <img
-              src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
-              alt=""
-              className="studio-campaign-mark"
-            />
+            {!studioBackground.banner && (
+              <img
+                src={abadLogoLang === 'en' ? '/assets/logo-5abad-en-white.svg' : '/assets/logo-5abad-white.svg'}
+                alt=""
+                className="studio-campaign-mark"
+              />
+            )}
           </div>
         </section>
         </div>
@@ -2220,6 +2248,7 @@ export default function App() {
                       (sz) => sz.deliverableGroup === abadDeliverableGroup,
                     ).map((sz) => {
                       const selected = sz.id === abadSizeId;
+                      const mockup = MERCHANDISE_MOCKUPS[sz.id];
                       return (
                         <button
                           key={sz.id}
@@ -2231,17 +2260,26 @@ export default function App() {
                           }}
                           className="studio-option flex flex-col items-stretch gap-2 overflow-hidden p-2.5 text-left"
                         >
-                          <div className="studio-option-sample flex h-14 w-full items-center justify-center p-1.5">
-                            <DeliverableFormatThumbnail
-                              sizeSpec={sz}
-                              background={abadBackground}
-                              handColor={abadHandColor}
-                              coBrandingSystem={coBrandingSystem}
-                              coBrandingLockup={coBrandingLockup}
-                              logoLang={abadLogoLang}
-                              institutionLogo={institutionLogo}
-                            />
-                          </div>
+                          {mockup ? (
+                            <div className="overflow-hidden rounded-md border border-brand-line bg-brand-surface">
+                              <img src={mockup} alt="" className="aspect-[4/3] w-full object-cover" />
+                              <span className="block px-1.5 py-1 text-[10px] leading-tight text-brand-quiet">
+                                Contoh penerapan
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="studio-option-sample flex h-14 w-full items-center justify-center p-1.5">
+                              <DeliverableFormatThumbnail
+                                sizeSpec={sz}
+                                background={abadBackground}
+                                handColor={abadHandColor}
+                                coBrandingSystem={coBrandingSystem}
+                                coBrandingLockup={coBrandingLockup}
+                                logoLang={abadLogoLang}
+                                institutionLogo={institutionLogo}
+                              />
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <div className="flex items-start justify-between gap-1">
                               <span className="min-w-0 wrap-break-word text-xs font-medium leading-snug text-brand-ink">

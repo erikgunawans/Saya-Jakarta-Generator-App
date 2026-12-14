@@ -1230,7 +1230,7 @@
     position: fixed;
     z-index: 20;
     bottom: max(0.75rem, env(safe-area-inset-bottom));
-    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
     display: flex;
     align-items: center;
     gap: 0.375rem;
@@ -1240,11 +1240,6 @@
     border-radius: 0.875rem;
     background: linear-gradient(150deg, var(--studio-light), var(--surface) 65%, var(--studio-tray));
     box-shadow: inset 0 1px var(--studio-light), 0 5px 16px color-mix(in srgb, var(--studio-shadow) 23%, transparent);
-  }
-
-  .studio-back-to-top[data-corner="right"] {
-    right: max(0.75rem, env(safe-area-inset-right));
-    left: auto;
   }
 
   .studio-back-to-top[data-visible="false"] {
@@ -1258,20 +1253,37 @@
     aspect-ratio: 1.73;
   }
 
-  .studio-back-to-top-art :is(img, canvas) {
-    position: absolute;
-    inset: 0;
+  .studio-back-to-top-art img {
+    display: block;
     width: 100%;
     height: 100%;
+    object-fit: contain;
     pointer-events: none;
   }
 
-  .studio-back-to-top-canvas[data-ready="false"] {
+  .studio-back-to-top-canvas {
+    position: absolute;
+    inset: -0.375rem 0 0;
+    width: 100%;
+    height: calc(100% + 0.375rem);
+    pointer-events: none;
+  }
+
+  .studio-back-to-top-canvas[data-ready="false"],
+  .studio-back-to-top-art:has(canvas[data-ready="true"]) img {
     visibility: hidden;
   }
 
-  .studio-back-to-top-art:has(canvas[data-ready="true"]) img {
-    visibility: hidden;
+  @media (prefers-reduced-motion: no-preference) {
+    .studio-back-to-top[data-visible="true"]:not(:hover):not(:focus-visible)
+      .studio-back-to-top-art:not(:has(canvas[data-ready="true"])) img {
+      animation: studio-logo-bounce 5.2s ease-in-out infinite;
+    }
+  }
+
+  @keyframes studio-logo-bounce {
+    0%, 71%, 100% { transform: none; }
+    85% { transform: perspective(10rem) translateY(-0.5rem) rotateY(30deg) rotateZ(-8deg); }
   }
 
   .studio-back-to-top-arrow {
@@ -1333,16 +1345,23 @@
 
 @layer components {
   .access-page {
+    --access-ink: #fff;
+    --access-muted: #e1e6fa;
+    --access-accent: #fae06a;
+    --access-panel: #1c233b;
+    --access-glass: linear-gradient(145deg, #344461df, #151d34eb 62%, #181c35ef);
     position: relative;
     isolation: isolate;
     display: grid;
     align-items: center;
-    justify-items: end;
+    grid-template-areas: "gallery form";
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: clamp(1.5rem, 5vw, 6rem);
     min-height: 100dvh;
-    padding: clamp(1rem, 6vw, 7rem);
+    padding: max(4.5rem, 5vw) clamp(1rem, 5vw, 6rem) clamp(1rem, 5vw, 6rem);
     overflow: hidden;
     background: #111b32;
-    color: #fff;
+    color: var(--access-ink);
   }
 
   .access-art {
@@ -1352,47 +1371,152 @@
     background: #172447;
   }
 
-  .access-art img {
-    position: absolute;
-    object-fit: cover;
-  }
-
   .access-city {
     width: 100%;
     height: 100%;
+    object-fit: cover;
+    opacity: 0.4;
+  }
+
+  .access-art::after {
+    position: absolute;
     inset: 0;
-    opacity: 0.54;
+    background: linear-gradient(115deg, #111b3270, #111b32d9);
+    content: '';
   }
 
-  .access-kota,
-  .access-betawi {
-    width: clamp(8rem, 27vw, 27rem);
-    height: clamp(12rem, 62vh, 37rem);
-    border: 6px solid #fcfcff;
-    border-radius: 1rem;
-    box-shadow: 0 24px 54px #080b21a6;
+  .access-exhibition {
+    grid-area: gallery;
+    position: relative;
+    min-width: 0;
+    margin: 0;
   }
 
-  .access-kota {
-    left: 8%;
-    top: 15%;
-    transform: rotate(-8deg);
+  .access-exhibition-frame {
+    position: relative;
+    display: grid;
+    height: clamp(16rem, 36vw, 36rem);
+    overflow: hidden;
+    border: 1px solid #fff5;
+    border-radius: 0.5rem 1.75rem 0.5rem 0.5rem;
+    background: #101522;
+    box-shadow: 0 24px 64px #05091480;
   }
 
-  .access-betawi {
-    left: 28%;
-    top: 23%;
-    transform: rotate(8deg);
-    object-position: center 24%;
+  .access-exhibition-frame[data-layout="artwork"] {
+    padding: clamp(0.5rem, 2vw, 1.5rem);
+  }
+
+  .access-exhibition-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  [data-layout="artwork"] .access-exhibition-image {
+    position: static;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+  }
+
+  .access-exhibition-image[data-crop="letterbox"] { object-view-box: inset(15.3% 0); }
+  .access-exhibition-image[data-crop="marks"] { object-view-box: inset(5.4% 3.8% 5.4% 1.8%); }
+  .access-exhibition-image[data-crop="posters"] { object-view-box: inset(11.8% 2.5%); }
+  .access-exhibition-image[data-crop="stories"] { object-view-box: inset(13.2% 1.25%); }
+  .access-exhibition-image[data-crop="history"] { object-view-box: inset(32.3% 0); }
+  .access-exhibition-image[data-crop="energy"] { object-view-box: inset(32.4% 0); }
+  .access-exhibition-image[data-crop="feed"] { object-view-box: inset(25.4% 2.2%); }
+  .access-exhibition-image[data-crop="mascots"] { object-view-box: inset(9.2% 2% 6.9% 3%); }
+
+  .access-exhibition-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+    padding: 0.5rem;
+    border: 1px solid #fff3;
+    border-radius: 0.75rem;
+    background: #121a2e;
+  }
+
+  .access-exhibition-caption {
+    display: grid;
+    gap: 0.125rem;
+    padding-inline: 0.375rem;
+    line-height: 1.2;
+  }
+
+  .access-exhibition-caption span {
+    color: var(--access-accent);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .access-exhibition-controls {
+    display: flex;
+    flex: none;
+    gap: 0.125rem;
+  }
+
+  .access-exhibition-controls button {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: 50%;
+    background: #26304a;
+  }
+
+  .access-exhibition-controls button:hover {
+    background: #3b4766;
+  }
+
+  .access-exhibition-controls button:focus-visible {
+    outline: 2px solid #fae06a;
+    outline-offset: 2px;
+  }
+
+  .access-form {
+    grid-area: form;
+    width: min(100%, 30rem);
+  }
+
+  .access-community-mark {
+    display: block;
+    width: clamp(3rem, 12vw, 4.5rem);
+    height: auto;
+    border-radius: 0.625rem;
+    background: #fff;
   }
 
   .access-card {
-    width: min(100%, 30rem);
+    width: 100%;
     padding: clamp(1.5rem, 4vw, 3.5rem);
-    border: 1px solid #ffffff40;
+    border: 1px solid #ffffff38;
+    border-top-color: #ffffff66;
     border-radius: 1.75rem;
-    background: #211f43;
-    box-shadow: 0 24px 80px #080b217d;
+    background: var(--access-panel);
+    box-shadow: inset 0 1px 0 #ffffff24, 0 20px 64px #080b2166;
+  }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .access-card {
+      background: var(--access-glass);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      backdrop-filter: blur(24px) saturate(140%);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .access-card {
+      background: var(--access-panel);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   .access-marks {
@@ -1416,7 +1540,7 @@
 
   .access-card p {
     margin-top: 1rem;
-    color: #e1e6fa;
+    color: var(--access-muted);
   }
 
   .access-google {
@@ -1429,7 +1553,7 @@
     margin-top: 1.75rem;
     padding: 0.75rem 1rem;
     border-radius: 0.75rem;
-    background: #fae06a;
+    background: var(--access-accent);
     color: #211f43;
     font-weight: 700;
     text-align: left;
@@ -1446,9 +1570,36 @@
   }
 
   .access-switch a {
-    color: #fae06a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.375rem;
+    color: var(--access-accent);
     text-decoration: underline;
     text-underline-offset: 0.18em;
+  }
+
+  .access-credit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #ffffff40;
+  }
+
+  .access-card .access-disclaimer {
+    margin: 0;
+    font-size: 0.75rem;
+    font-style: italic;
+    line-height: 1.5;
+  }
+
+  .access-disclaimer strong {
+    color: var(--access-ink);
   }
 
   .access-status {
@@ -1472,23 +1623,25 @@
     font-size: 0.875rem;
   }
 
-  @media (max-width: 700px) {
+  @media (max-width: 760px) {
     .access-page {
+      grid-template-areas: "form" "gallery";
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
       justify-items: center;
-      align-items: end;
-      padding-top: 9rem;
+      gap: 1rem;
+      padding-top: 4.5rem;
     }
 
-    .access-kota,
-    .access-betawi {
-      width: 43%;
-      height: 13rem;
-      top: 1rem;
+    .access-exhibition {
+      width: min(100%, 30rem);
     }
 
-    .access-kota { left: 11%; }
-    .access-betawi { left: 48%; }
+    .access-exhibition-frame {
+      height: clamp(9rem, 41vw, 16rem);
+    }
   }
+
 }
 
 
@@ -1497,6 +1650,69 @@
     .studio-nav-island {
       flex-wrap: wrap;
     }
+  }
+}
+
+@layer components {
+  .studio-intro-art[data-banner="true"] .studio-city-image {
+    /* The supplied 1920 × 1080 files have a centered 382 px artwork band. */
+    top: -91.8%;
+    height: 283.6%;
+  }
+
+  .studio-city-image[data-crop="letterbox"] {
+    top: -22%;
+    height: 144%;
+  }
+
+  @supports (object-view-box: inset(32.4% 0)) {
+    .studio-city-image[data-crop="letterbox"] {
+      top: 0;
+      height: 100%;
+      object-view-box: inset(15.3% 0);
+    }
+
+    .studio-intro-art[data-banner="true"] .studio-city-image {
+      top: 0;
+      height: 100%;
+      object-view-box: inset(32.5% 0);
+    }
+  }
+}
+
+@layer components {
+  .access-city {
+    position: absolute;
+    inset: 0;
+    opacity: 1;
+  }
+
+  .access-art::after {
+    background: linear-gradient(115deg, #111b3278, #111b32e6);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .access-city[data-active="true"],
+    .access-exhibition-image {
+      animation: access-background-in 650ms ease-out both;
+    }
+  }
+
+  @keyframes access-background-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+}
+
+@layer components {
+  .access-anniversary-mark {
+    position: absolute;
+    top: max(0.875rem, env(safe-area-inset-top));
+    right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));
+    width: clamp(4rem, 7vw, 6.75rem);
+    height: auto;
+    filter: drop-shadow(0 2px 5px #10162b99);
   }
 }
 
