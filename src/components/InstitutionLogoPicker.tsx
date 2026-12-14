@@ -56,7 +56,7 @@ export function InstitutionLogoPicker({ selectedUrl, busy, error, onSelect, onUp
       {selectedUrl && (
         <div className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface p-2">
           <span className="min-w-0 flex-1 text-xs text-brand-ink">{selected?.name ?? 'Logo unggahan'}</span>
-          <button type="button" onClick={onRemove} aria-label="Hapus logo instansi" className="rounded-lg p-2 text-brand-ink">
+          <button type="button" onClick={onRemove} aria-label="Hapus logo instansi" className="grid size-11 shrink-0 place-items-center rounded-lg text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--action)]">
             <Trash2 aria-hidden="true" size={16} />
           </button>
         </div>

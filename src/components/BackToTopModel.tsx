@@ -5,7 +5,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
+export default function BackToTopModel({ tone, onFinish }: { tone: 'black' | 'white'; onFinish: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -16,6 +16,7 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
     try {
       renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
     } catch {
+      onFinish();
       return;
     }
     const scene = new Scene();
@@ -27,7 +28,6 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
     const controller = new AbortController();
     let releaseModel: (() => void) | undefined;
     let frame = 0;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const button = canvas.closest('button');
     const pivot = new Group();
     scene.add(pivot);
@@ -43,7 +43,7 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
-    const onContextLost = () => setReady(false);
+    const onContextLost = () => onFinish();
     canvas.addEventListener('webglcontextlost', onContextLost);
 
     const load = async () => {
@@ -74,29 +74,30 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
       draw();
       setReady(true);
 
-      const cycle = 5200;
       const turnDuration = 1500;
-      let start = performance.now();
-      let lastProgress = 0;
+      const start = performance.now() + 250;
       const animate = (now: number) => {
-        frame = requestAnimationFrame(animate);
-        const paused = motion.matches || document.hidden || button?.matches(':hover, :focus-visible');
-        const elapsed = (now - start) % cycle;
-        if (paused) start = now;
-        const progress = paused || elapsed < cycle - turnDuration
-          ? 0
-          : (elapsed - (cycle - turnDuration)) / turnDuration;
-        if (progress === lastProgress) return;
-        lastProgress = progress;
+        if (document.hidden || button?.dataset.visible !== 'true' || button.matches(':hover, :focus-visible')) {
+          onFinish();
+          return;
+        }
+        const progress = Math.max(0, (now - start) / turnDuration);
+        if (progress >= 1) {
+          onFinish();
+          return;
+        }
         const eased = progress * progress * (3 - 2 * progress);
         pivot.rotation.y = eased * 2 * Math.PI;
         pivot.rotation.z = -Math.sin(progress * 2 * Math.PI) * 0.12;
         pivot.position.y = Math.sin(progress * Math.PI) * size.y * 0.14;
         renderer.render(scene, camera);
+        frame = requestAnimationFrame(animate);
       };
       frame = requestAnimationFrame(animate);
     };
-    void load().catch(() => {});
+    void load().catch(() => {
+      if (!controller.signal.aborted) onFinish();
+    });
     return () => {
       controller.abort();
       cancelAnimationFrame(frame);
@@ -105,7 +106,7 @@ export default function BackToTopModel({ tone }: { tone: 'black' | 'white' }) {
       releaseModel?.();
       renderer.dispose();
     };
-  }, [tone]);
+  }, [onFinish, tone]);
 
   return <canvas ref={canvasRef} className="studio-back-to-top-canvas" data-ready={ready} aria-hidden="true" />;
 }

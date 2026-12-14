@@ -1274,18 +1274,6 @@
     visibility: hidden;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .studio-back-to-top[data-visible="true"]:not(:hover):not(:focus-visible)
-      .studio-back-to-top-art:not(:has(canvas[data-ready="true"])) img {
-      animation: studio-logo-bounce 5.2s ease-in-out infinite;
-    }
-  }
-
-  @keyframes studio-logo-bounce {
-    0%, 71%, 100% { transform: none; }
-    85% { transform: perspective(10rem) translateY(-0.5rem) rotateY(30deg) rotateZ(-8deg); }
-  }
-
   .studio-back-to-top-arrow {
     display: grid;
     place-items: center;

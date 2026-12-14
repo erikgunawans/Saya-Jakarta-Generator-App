@@ -1,11 +1,31 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUp } from 'lucide-react';
 
 const BackToTopModel = lazy(() => import('./BackToTopModel'));
 
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
+function subscribeToMotionPreference(onChange: () => void) {
+  const query = window.matchMedia(reducedMotionQuery);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(reducedMotionQuery).matches;
+}
+
 export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boolean }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [visible, setVisible] = useState(false);
+  const [modelRequested, setModelRequested] = useState(false);
+  const [animationFinished, setAnimationFinished] = useState(false);
+  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion);
+  const finishAnimation = useCallback(() => setAnimationFinished(true), []);
+
+  useEffect(() => {
+    if (reducedMotion && modelRequested) finishAnimation();
+  }, [finishAnimation, modelRequested, reducedMotion]);
 
   useEffect(() => {
     const button = buttonRef.current;
@@ -34,7 +54,9 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
         return true;
       };
 
-      setVisible(isClear(rect.left));
+      const clear = isClear(rect.left);
+      setVisible(clear);
+      if (clear && !reducedMotion) setModelRequested(true);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -52,7 +74,7 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
       window.removeEventListener('resize', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [suspended]);
+  }, [reducedMotion, suspended]);
 
   return (
     <button
@@ -65,14 +87,14 @@ export function BackToTop({ dark, suspended }: { dark: boolean; suspended: boole
       onClick={() => {
         const header = document.getElementById('studio-top');
         header?.focus({ preventScroll: true });
-        header?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        header?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
       }}
     >
       <span className="studio-back-to-top-art" aria-hidden="true">
         <img src={dark ? '/assets/back-to-top-5abad-white.webp' : '/assets/back-to-top-5abad-black.webp'} alt="" />
-        {visible && !suspended && (
+        {modelRequested && !animationFinished && !reducedMotion && (
           <Suspense fallback={null}>
-            <BackToTopModel key={dark ? 'white' : 'black'} tone={dark ? 'white' : 'black'} />
+            <BackToTopModel key={dark ? 'white' : 'black'} tone={dark ? 'white' : 'black'} onFinish={finishAnimation} />
           </Suspense>
         )}
       </span>
