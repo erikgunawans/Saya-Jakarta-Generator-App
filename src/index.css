@@ -1572,6 +1572,59 @@
     outline-offset: 3px;
   }
 
+  .access-demo-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    width: 100%;
+    margin-top: 0.65rem;
+    padding: 0.5rem;
+    border: 1px solid #82998e;
+    border-radius: 0.8rem;
+    color: #195741;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .access-demo-trigger:hover { background: #e2ece4; }
+  .access-demo-dialog {
+    width: min(100% - 1.5rem, max(19rem, 49dvh), 32rem);
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto;
+    overflow: auto;
+    border-radius: 0.9rem;
+    background: #101c30;
+    color: #fff;
+  }
+  .access-demo-dialog::backdrop { background: #091421dc; }
+  .access-demo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem 0.375rem 1rem;
+  }
+  .access-demo-header h2 { font-size: 1rem; font-weight: 700; }
+  .access-demo-header button {
+    display: grid;
+    place-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .access-demo-header button:hover { background: #26374d; }
+  .access-demo-header button:focus-visible { outline: 2px solid #8ee6d1; }
+  .access-demo-dialog video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    max-height: calc(100dvh - 6rem);
+    background: #101c30;
+    object-fit: contain;
+  }
+
   .access-switch a, .access-privacy {
     display: inline-flex;
     align-items: center;

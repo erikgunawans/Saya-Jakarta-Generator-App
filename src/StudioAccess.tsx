@@ -1,6 +1,6 @@
 import { PrivacyNotice } from './components/PrivacyNotice';
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import skyline from './assets/images/access/3.webp';
 import monas from './assets/images/access/1.webp';
 import selamatDatang from './assets/images/access/2.webp';
@@ -52,6 +52,8 @@ export default function StudioAccess() {
   const [attempt, setAttempt] = useState(0);
   const [background, setBackground] = useState({ current: 0, previous: null as number | null });
   const [paused, setPaused] = useState(() => window.matchMedia(motionPreference).matches || savesData());
+  const demoDialog = useRef<HTMLDialogElement>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
   const authenticated = session?.authenticated;
   const featured = exhibition[background.current];
 
@@ -104,7 +106,7 @@ export default function StudioAccess() {
   }, [attempt, privacyPage]);
 
   useEffect(() => {
-    if (paused || authenticated || privacyPage) return;
+    if (paused || demoOpen || authenticated || privacyPage) return;
     let cancelled = false;
     async function findNextImage() {
       for (let offset = 1; offset < exhibition.length && !cancelled; offset += 1) {
@@ -138,7 +140,7 @@ export default function StudioAccess() {
       window.clearTimeout(preload);
       window.clearInterval(timer);
     };
-  }, [authenticated, background.current, paused, privacyPage]);
+  }, [authenticated, background.current, demoOpen, paused, privacyPage]);
 
   if (privacyPage) return <PrivacyNotice />;
 
@@ -194,6 +196,18 @@ export default function StudioAccess() {
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
           <p className="access-status" id="access-status" role="status">{statusMessage}</p>
+          <button
+            type="button"
+            className="access-demo-trigger"
+            aria-haspopup="dialog"
+            onClick={() => {
+              demoDialog.current?.showModal();
+              setDemoOpen(true);
+            }}
+          >
+            <Play size={18} aria-hidden="true" />
+            Lihat cara menggunakan
+          </button>
           <p className="access-switch">
             {signup ? 'Sudah punya akun?' : 'Baru di studio?'}{' '}
             <a href={signup ? '/masuk' : '/daftar'}>{signup ? 'Masuk' : 'Daftar'}</a>
@@ -209,6 +223,32 @@ export default function StudioAccess() {
           <a className="access-privacy" href="/privasi">Kebijakan Privasi</a>
         </section>
       </div>
+      <dialog
+        ref={demoDialog}
+        className="access-demo-dialog"
+        aria-labelledby="access-demo-title"
+        onClose={() => setDemoOpen(false)}
+      >
+        <div className="access-demo-header">
+          <h2 id="access-demo-title">Cara menggunakan Saya Jakarta</h2>
+          <button type="button" aria-label="Tutup video" onClick={() => demoDialog.current?.close()}>
+            <X size={22} aria-hidden="true" />
+          </button>
+        </div>
+        {demoOpen && (
+          <video
+            aria-label="Panduan membuat poster di HP"
+            src="/demo/saya-jakarta-demo-hp.mp4"
+            poster="/demo/poster.jpg"
+            controls
+            playsInline
+            autoPlay
+          >
+            <track kind="captions" srcLang="id" label="Bahasa Indonesia" src="/demo/takarir-id.vtt" />
+            <a href="/demo/saya-jakarta-demo-hp.mp4">Buka video panduan</a>
+          </video>
+        )}
+      </dialog>
       <figure className="access-exhibition" aria-label="Galeri 5 Abad Jakarta">
         <div className="access-exhibition-frame" data-layout={featured.crop === 'photo' ? 'photo' : 'artwork'}>
           <img
