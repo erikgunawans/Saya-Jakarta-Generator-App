@@ -1,3 +1,4 @@
+import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -210,7 +211,7 @@ async function prepareUploadForApi(
   const maxDim = 1600;
   const needsResize = Math.max(img.naturalWidth, img.naturalHeight) > maxDim;
 
-  if (!needsResize && ['image/jpeg', 'image/png', 'image/webp'].includes(originalFile.type)) {
+  if (!needsResize && originalFile.size <= 2_750_000 && ['image/jpeg', 'image/png', 'image/webp'].includes(originalFile.type)) {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -231,7 +232,7 @@ async function prepareUploadForApi(
   if (!ctx) throw new Error('Kanvas tidak tersedia.');
   ctx.drawImage(img, 0, 0, w, h);
 
-  const mimeType = originalFile.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  const mimeType = 'image/jpeg';
   const dataUrl = canvas.toDataURL(mimeType, 0.92);
   return { imageBase64: dataUrl.split(',')[1] || '', mimeType };
 }
@@ -454,6 +455,8 @@ export default function App() {
 
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const merchandisePreviewRef = useRef<MerchandisePreviewHandle>(null);
+  const [showFlatMerchandise, setShowFlatMerchandise] = useState(false);
   const enlargedPreviewRef = useRef<HTMLCanvasElement>(null);
   const previewDialogRef = useRef<HTMLDialogElement>(null);
   const batchSectionRef = useRef<HTMLElement | null>(null);
@@ -471,6 +474,14 @@ export default function App() {
 
   const currentRequiresCutout =
     family === '5-abad' ? activeAbadTemplate.requiresCutout : activeTreatment.requiresCutout;
+
+  const merchandiseId = family === '5-abad' ? activeAbadSize.id : undefined;
+  const merchandiseSurface = merchandiseId ? MERCHANDISE_SURFACES[merchandiseId] : undefined;
+  const merchandiseImage = merchandiseId ? MERCHANDISE_MOCKUPS[merchandiseId] : undefined;
+  const productMockup = merchandiseId ? PRODUCT_MOCKUPS[merchandiseId] : undefined;
+  const isDrinkware = productMockup === 'merch-mug' || productMockup === 'merch-tumbler';
+  const hasMerchandisePreview = Boolean(merchandiseImage && (merchandiseSurface || productMockup));
+  const showMerchandise = hasMerchandisePreview && !showFlatMerchandise && !showLayoutGrid;
 
   const currentCanvasWidth = family === '5-abad' ? activeAbadSize.width : activeLayout.width;
   const currentCanvasHeight = family === '5-abad' ? activeAbadSize.height : activeLayout.height;
@@ -747,9 +758,14 @@ export default function App() {
       setPhotoOffsetY(0);
       setPhotoScalePct(100);
 
-      void runPhotoVisionAnalysis(img, {
-        applyBackgroundSync: !overrideMode,
-      });
+      if (generation && !(targetFamily === '5-abad' && targetAbadTemplate === 'H3')) {
+        visionJobRef.current += 1;
+        setIsAnalyzingPhoto(false);
+        setPhotoAnalysis(null);
+        setPhotoAnalysisError(null);
+      } else {
+        void runPhotoVisionAnalysis(img, { applyBackgroundSync: !overrideMode });
+      }
 
       if (targetFamily === '5-abad') {
         if (targetAbadTemplate === 'H1') {
@@ -1249,6 +1265,7 @@ export default function App() {
       preview.width = frame.width;
       preview.height = frame.height;
       preview.getContext('2d')?.drawImage(frame, 0, 0);
+      merchandisePreviewRef.current?.paint(frame);
     };
 
     if (family === '5-abad') {
@@ -1418,7 +1435,7 @@ export default function App() {
     activeLayout.blockDownloadOverLimit;
 
   const isAbadMissingRequiredHeadline =
-    family === '5-abad' && activeAbadTemplate.headlineRequired && !abadHeadline.trim();
+    family === '5-abad' && !isDrinkware && activeAbadTemplate.headlineRequired && !abadHeadline.trim();
 
   const canDownload =
     Boolean(originalImg) &&
@@ -1752,7 +1769,7 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                  {originalImg && (
+                  {originalImg && !showMerchandise && (
                     <span className="text-[11px] font-normal text-brand-quiet">
                       Seret foto untuk geser
                     </span>
@@ -1816,7 +1833,26 @@ export default function App() {
                   </div>
                 )}
 
-              <div className="studio-canvas flex items-center justify-center rounded-lg p-2 sm:p-4">
+              {hasMerchandisePreview && merchandiseImage && (
+                <>
+                  <div role="group" aria-label="Tampilan pratinjau merchandise" className="mb-3 flex flex-wrap gap-2">
+                    <button type="button" className="studio-merch-view" aria-pressed={Boolean(showMerchandise)}
+                      onClick={() => { setShowFlatMerchandise(false); setShowLayoutGrid(false); }}>
+                      Pada produk
+                    </button>
+                    <button type="button" className="studio-merch-view" aria-pressed={!showMerchandise}
+                      onClick={() => setShowFlatMerchandise(true)}>
+                      Desain cetak
+                    </button>
+                  </div>
+                  <div style={{ display: showMerchandise ? undefined : 'none' }}>
+                    <MerchandisePreview key={merchandiseId} image={merchandiseImage} surface={merchandiseSurface}
+                      product={productMockup} name={activeAbadSize.name} previewRef={merchandisePreviewRef} />
+                  </div>
+                </>
+              )}
+              <div className="studio-canvas flex items-center justify-center rounded-lg p-2 sm:p-4"
+                style={{ display: showMerchandise ? 'none' : undefined }}>
                 <div className="relative inline-flex max-w-full items-center justify-center">
                   <canvas
                     ref={previewCanvasRef}
@@ -1926,6 +1962,13 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              {isDrinkware && !showMerchandise && (
+                <div className="mt-2 grid grid-cols-2 text-center text-xs text-brand-quiet">
+                  <span>Sisi grafis</span>
+                  <span>Sisi logo</span>
+                </div>
+              )}
 
               {showLayoutGrid && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand-line bg-brand-surface px-3 py-1.5 text-[11px] font-normal text-brand-quiet tabular-nums">
@@ -2730,8 +2773,7 @@ export default function App() {
                 <>
                   <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
                     Pada mode <strong>Potong orang</strong> atau <strong>Potong benda</strong>, foto
-                    yang Anda unggah dikirim ke layanan Google untuk pemotongan latar otomatis. Foto
-                    hanya diproses di memori peramban dan tidak pernah disimpan di server.
+                    yang Anda unggah dikirim ke layanan Google untuk pemotongan latar otomatis. Analisis kontras foto menggunakan penyedia AI yang dikonfigurasi (fal.ai, Google, atau OpenRouter).
                   </p>
                   <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {treatment === 'A'
@@ -2745,8 +2787,7 @@ export default function App() {
                 <>
                   <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
                     Pada template <strong>H1 (foto di depan tangan)</strong>, foto dikirim ke
-                    layanan Google untuk pemotongan latar otomatis. Foto hanya diproses di memori
-                    peramban dan tidak pernah disimpan di server.
+                    layanan Google untuk pemotongan latar otomatis. Analisis kontras foto menggunakan penyedia AI yang dikonfigurasi (fal.ai, Google, atau OpenRouter).
                   </p>
                   <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {abadTemplateId === 'H1'
@@ -2763,6 +2804,8 @@ export default function App() {
                   key={`${family}-${photoPickerVersion}`}
                   aspectRatio={photoAspectRatio(currentCanvasWidth, currentCanvasHeight)}
                   logoCorner={logoCorner}
+                  editSource={originalImg}
+                  canEditSource={rightsConfirmed || isGeneratedPhoto}
                   deviceUpload={
                     <label
                       onDragOver={(e) => {
@@ -3447,6 +3490,11 @@ export default function App() {
                   )}
                 </div>
 
+                {isDrinkware ? (
+                  <p className="mt-4 text-xs text-brand-quiet">
+                    Desain cetak menempatkan grafis dan logo pada dua sisi produk.
+                  </p>
+                ) : <>
                 {/* Judul (Bold 700, leading 1.0) */}
                 <div className="mt-4">
                   <div className="flex items-center justify-between gap-2">
@@ -3519,6 +3567,8 @@ export default function App() {
                   />
                 </div>
 
+                </>}
+
                 {/* Social Media Post Caption + Official Hashtags */}
                 <div className="mt-4 border-t border-brand-line pt-3.5">
                   <div className="flex items-center justify-between gap-2">
@@ -3553,7 +3603,7 @@ export default function App() {
                   sebagai <strong>5 Abad Jakarta</strong>.
                 </p>
 
-                {correctedCanvasCopy && (
+                {!isDrinkware && correctedCanvasCopy && (
                   <div className="mt-2.5 rounded-lg border border-[#139BFA] bg-brand-surface px-3 py-2 text-[11px] font-normal text-brand-ink">
                     Pedoman tipografi diterapkan otomatis pada kanvas (<em>sentence case</em> &amp;
                     angka <strong>5</strong>):{' '}

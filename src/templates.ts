@@ -1289,10 +1289,10 @@ export const ABAD_SIZES: Record<AbadSizeId, AbadSizeSpec> = {
     deliverableGroup: 'merchandise',
     formatCategory: 'vertical',
     name: 'Tumbler',
-    description: '110 × 220 mm · 1100×2200 px',
+    description: '110 × 220 mm per sisi · 2200×2200 px',
     physicalSpec: '110×220 mm · Logo 50×29 mm · Grafis Tangan 85×105 mm',
-    aspectClass: 'aspect-[1/2]',
-    width: 1100,
+    aspectClass: 'aspect-square',
+    width: 2200,
     height: 2200,
     margin: calculateOuterMargin(1100, 2200), // 55px
     gridColumns: 10,

@@ -1344,10 +1344,92 @@ function sampleRegionIsLight(
   return sumLum / count >= 0.52;
 }
 
+/**
+ * The merchandise diagrams give the graphic and logo separate faces.
+ * The print file lays the graphic face on the left and the logo face on the right.
+ */
+async function renderDrinkwareCanvas(canvas: HTMLCanvasElement, params: AbadRenderParams): Promise<AbadRenderResult> {
+  const { sizeSpec, templateId, logoLang, institutionLogo = null, coBrandingSystem = 'sistem-01',
+    exportScale = 1 } = params;
+  const tumbler = sizeSpec.id === 'merch-tumbler';
+  const faceWidth = sizeSpec.width / 2;
+  const variant = tumbler ? 'color' : getAbadLogoVariantOnBackground(params.background);
+  const background = tumbler ? PALETTE.white : resolveStrictAbadBackgroundHex(params.background);
+  const [logo, crest] = await Promise.all([
+    loadMeasuredLogo(getAbadFamilyLogoSrc(variant, logoLang)),
+    coBrandingSystem === 'sistem-02' ? loadMeasuredLogo(LOGO_ASSETS.crest) : null,
+  ]);
+
+  canvas.width = Math.round(sizeSpec.width * exportScale);
+  canvas.height = Math.round(sizeSpec.height * exportScale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Kanvas tidak tersedia.');
+  ctx.scale(exportScale, exportScale);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, sizeSpec.width, sizeSpec.height);
+
+  const box = tumbler
+    ? { x: (faceWidth - 850) / 2, y: 275, w: 850, h: 1050 }
+    : { x: 140, y: 100, w: 720, h: 750 };
+  const hand = createScaledHandPath(box, params.flipHorizontal);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, faceWidth, sizeSpec.height);
+  ctx.clip();
+  if (!tumbler && templateId === 'H1' && params.resonanceEnabled) {
+    ctx.strokeStyle = getAbadResonanceHex(params.handColor, params.background);
+    ctx.lineWidth = 2;
+    for (const ring of buildResonanceOutlines(box, 24, params.flipHorizontal ?? false)) ctx.stroke(ring);
+  }
+  ctx.fillStyle = resolveStrictAbadAccentHex(params.handColor);
+  ctx.fill(hand);
+
+  const cutout = templateId === 'H1' ? params.cutoutPhoto : null;
+  const photo = cutout ?? params.originalPhoto;
+  if (photo?.naturalWidth && photo.naturalHeight) {
+    const { naturalWidth: width, naturalHeight: height } = photo;
+    const metrics = cutout ? params.cutoutMetrics ?? computeSubjectMetrics(photo) : null;
+    const scale = (metrics ? box.h * 0.9 / metrics.height : Math.max(box.w / width, box.h / height)) * params.photoScale;
+    const x = box.x + box.w / 2 - (metrics ? (metrics.left + metrics.right) / 2 : width / 2) * scale + params.photoOffsetX;
+    const y = (metrics ? box.y + box.h - metrics.bottom * scale : box.y + (box.h - height * scale) / 2) + params.photoOffsetY;
+    if (!metrics) ctx.clip(hand);
+    ctx.drawImage(getFilteredPhotoSource(photo, params.photoFilter ?? 'normal', params.photoFilterIntensity ?? 100),
+      x, y, width * scale, height * scale);
+  }
+  ctx.restore();
+
+  const targetWidth = coBrandingSystem === 'sistem-02' ? sizeSpec.logoSpec.sistem02Width : sizeSpec.logoSpec.sistem01Width;
+  const logoHeight = Math.min(sizeSpec.logoSpec.maxLogoHeight ?? Infinity, targetWidth * logo.cropH / logo.cropW);
+  const placement = computeAbadHeaderPlacement(logo, crest, institutionLogo, {
+    ...sizeSpec, width: faceWidth,
+    logo: { ...sizeSpec.logo, x: (faceWidth - targetWidth) / 2, y: tumbler ? 1850 : (sizeSpec.height - logoHeight) / 2 },
+  }, logoLang, coBrandingSystem, 'center');
+  // Translate the entire lockup, including the editor's safe-zone overlay.
+  for (const rect of [placement.logoBox, placement.safeZoneBox, placement.crestBox, placement.partnerBox]) {
+    if (rect) rect.x += faceWidth;
+  }
+  if (crest && placement.crestBox) drawFittedLogo(ctx, crest, placement.crestBox);
+  drawFittedLogo(ctx, logo, placement.logoBox);
+  if (institutionLogo && placement.partnerBox) drawFittedLogo(ctx, institutionLogo, placement.partnerBox);
+  placement.logoVariant = variant;
+  placement.logoAssetSrc = getAbadFamilyLogoSrc(variant, logoLang);
+
+  return {
+    headlineFits: true, headlineLines: [], headlineFontSize: 0,
+    subheadlineFits: true, subheadlineLines: [], bodyFits: true, bodyLines: [],
+    logoPlacement: placement,
+  };
+}
+
 export async function renderAbadCanvas(
   canvas: HTMLCanvasElement,
   params: AbadRenderParams,
 ): Promise<AbadRenderResult> {
+  if (params.sizeSpec.id === 'merch-mug' || params.sizeSpec.id === 'merch-tumbler') {
+    return renderDrinkwareCanvas(canvas, params);
+  }
   const {
     templateId,
     sizeSpec,

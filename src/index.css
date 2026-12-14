@@ -1812,3 +1812,32 @@
     cursor: not-allowed;
   }
 }
+
+.studio-merch-view {
+  min-height: 44px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid currentColor;
+  border-radius: 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.studio-merch-view[aria-pressed="true"] {
+  background: #164bb3;
+  border-color: #164bb3;
+  color: white;
+}
+
+.studio-merch-texture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2%;
+}
+
+.studio-merch-texture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
