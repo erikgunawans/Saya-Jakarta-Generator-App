@@ -63,6 +63,16 @@ const DRINKWARE_PHOTOS = {
   },
 } as const;
 
+function drinkwareFace(artwork: HTMLCanvasElement, product: Drinkware, logoSide: boolean) {
+  const width = artwork.width / 2;
+  const tumbler = product === 'merch-tumbler';
+  return {
+    width, left: logoSide ? width : 0,
+    top: tumbler ? artwork.height * (logoSide ? 0.75 : 0.09) : 0,
+    height: tumbler ? artwork.height * (logoSide ? 0.25 : 0.59) : artwork.height,
+  };
+}
+
 export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCanvasElement,
   photo: HTMLImageElement, product: Drinkware, side: boolean) {
   const surface = DRINKWARE_PHOTOS[product];
@@ -88,10 +98,7 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
   const tumbler = product === 'merch-tumbler';
   const lowerFace = tumbler && side;
   const radius = lowerFace ? 64 : surface.radius;
-  const sourceWidth = artwork.width / 2;
-  const sourceLeft = side ? sourceWidth : 0;
-  const sourceTop = artwork.height * (tumbler ? (side ? 0.75 : 0.09) : 0);
-  const sourceHeight = artwork.height * (tumbler ? (side ? 0.25 : 0.59) : 1);
+  const { width: sourceWidth, left: sourceLeft, top: sourceTop, height: sourceHeight } = drinkwareFace(artwork, product, side);
   const printTop = lowerFace ? 855 : surface.printTop;
   const printBottom = lowerFace ? 974 : surface.printBottom;
   // One print pixel has the same physical scale on both axes at the front meridian.
@@ -113,8 +120,8 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
   ctx.restore();
 }
 
-export function mugReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasElement, logoSide: boolean) {
-  const surface = DRINKWARE_PHOTOS['merch-mug'];
+export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasElement, product: Drinkware, logoSide: boolean) {
+  const surface = DRINKWARE_PHOTOS[product];
   const reference = document.createElement('canvas');
   reference.width = surface.width;
   reference.height = surface.height;
@@ -123,10 +130,10 @@ export function mugReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasE
   context.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height,
     0, 0, surface.width, surface.height);
   const blank = reference.toDataURL('image/jpeg', 0.92);
-  const faceWidth = artwork.width / 2;
-  reference.width = Math.min(1000, faceWidth);
-  reference.height = Math.round(reference.width * artwork.height / faceWidth);
-  context.drawImage(artwork, logoSide ? faceWidth : 0, 0, faceWidth, artwork.height,
+  const face = drinkwareFace(artwork, product, logoSide);
+  reference.width = Math.min(1000, face.width);
+  reference.height = Math.round(reference.width * face.height / face.width);
+  context.drawImage(artwork, face.left, face.top, face.width, face.height,
     0, 0, reference.width, reference.height);
   return { blank, artwork: reference.toDataURL('image/jpeg', 0.94) };
 }

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { auth, requireSession } from './auth.ts';
 import { PHOTO_NOTICE_VERSION } from './src/utils/photoPrivacy.ts';
-import { campaignTextProvider, generateWithFal, renderMugWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
+import { campaignTextProvider, generateWithFal, renderDrinkwareWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
 import { brandSentenceCase } from './src/utils/brand.ts';
 import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
 import {
@@ -41,6 +41,8 @@ function photoPrivacyConfig() {
     cloudEnabled,
     mugMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
       && (cloudEnabled || process.env.MUG_MOCKUP_APPROVED === 'true'),
+    tumblerMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
+      && (cloudEnabled || process.env.TUMBLER_MOCKUP_APPROVED === 'true'),
     controller,
     contact,
     cutoutProvider: 'Google Gemini',
@@ -52,7 +54,7 @@ app.get('/privacy/config', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(photoPrivacyConfig());
 });
 
-function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'mugMockupAvailable' = 'cloudEnabled') {
+function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'mugMockupAvailable' | 'tumblerMockupAvailable' = 'cloudEnabled') {
   res.set('Cache-Control', 'no-store');
   if (!photoPrivacyConfig()[feature]) {
     res.status(403).json({ error: 'Pemrosesan foto di cloud belum diaktifkan. Gunakan pemrosesan di perangkat.' });
@@ -215,17 +217,22 @@ function asPhotoDataUrl(bytes?: string): string | null {
   return `data:${mime};base64,${bytes}`;
 }
 
-app.post('/api/mug-mockup', async (req, res) => {
-  if (!requirePhotoConsent(req, res, 'mugMockupAvailable')) return;
-  const { blank, artwork } = req.body;
+app.post(['/api/mug-mockup', '/api/tumbler-mockup'], async (req, res) => {
+  const tumbler = req.path === '/api/tumbler-mockup';
+  if (!requirePhotoConsent(req, res, tumbler ? 'tumblerMockupAvailable' : 'mugMockupAvailable')) return;
+  const { blank, artwork, side } = req.body;
+  if (tumbler && side !== 'graphic' && side !== 'logo') {
+    res.status(400).json({ error: 'Pilih sisi grafis atau sisi logo tumbler.' });
+    return;
+  }
   const validReference = (value: unknown) => typeof value === 'string' && value.length <= 1_800_000
     && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
   if (!validReference(blank) || !validReference(artwork)) {
-    res.status(400).json({ error: 'Dua referensi gambar mug tidak valid.' });
+    res.status(400).json({ error: 'Dua referensi gambar produk tidak valid.' });
     return;
   }
   try {
-    res.json(await renderMugWithFal(blank, artwork));
+    res.json(await renderDrinkwareWithFal(blank, artwork, tumbler ? 'tumbler' : 'mug', side === 'logo'));
   } catch (error) {
     const providerError = error instanceof ProviderError;
     res.status(providerError ? error.status : 502).json({

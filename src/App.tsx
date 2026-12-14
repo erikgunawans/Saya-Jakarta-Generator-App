@@ -1832,7 +1832,7 @@ export default function App() {
                   </div>
                   <div style={{ display: showMerchandise ? undefined : 'none' }}>
                     <MerchandisePreview key={merchandiseId} image={merchandiseImage} surface={merchandiseSurface}
-                      mockupEnabled={Boolean(photoPrivacy?.mugMockupAvailable)}
+                      mockupEnabled={Boolean(productMockup === 'merch-tumbler' ? photoPrivacy?.tumblerMockupAvailable : photoPrivacy?.mugMockupAvailable)}
                       photoCleared={!originalImg || rightsConfirmed || isGeneratedPhoto}
                       product={productMockup} name={activeAbadSize.name} previewRef={merchandisePreviewRef} />
                   </div>

@@ -37,6 +37,8 @@ export function PrivacyNotice() {
     }
   }
 
+  const mockupProducts = [config?.mugMockupAvailable && 'mug', config?.tumblerMockupAvailable && 'tumbler'].filter(Boolean).join(' dan ');
+
   return (
     <main lang="id" className="mx-auto my-6 max-w-2xl space-y-6 rounded-xl border border-brand-line bg-brand-surface p-5 text-brand-ink sm:my-12 sm:p-8">
       <a href="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Kembali ke Saya Jakarta</a>
@@ -50,12 +52,12 @@ export function PrivacyNotice() {
       </section>
       <section aria-labelledby="privacy-cloud">
         <h2 id="privacy-cloud" className="text-lg font-bold">Fitur AI dan penerima data</h2>
-        <p className="mt-2">{config?.mugMockupAvailable && !config.cloudEnabled
-          ? 'Hanya fitur mockup mug yang dapat mengirim desain berisi foto. Anda akan diminta menyetujui pengiriman setiap kali membuat mockup.'
+        <p className="mt-2">{mockupProducts && !config?.cloudEnabled
+          ? `Hanya fitur mockup ${mockupProducts} yang dapat mengirim desain berisi foto. Anda akan diminta menyetujui pengiriman setiap kali membuat mockup.`
           : config?.cloudEnabled
           ? 'Pengiriman foto ke cloud hanya dilakukan setelah Anda memilih fitur dan mengonfirmasi pengiriman untuk fitur itu.'
           : 'Pengiriman foto ke fitur AI cloud dinonaktifkan sampai pengelola menyelesaikan tinjauan privasi.'}</p>
-        <p className="mt-2">Saat aktif, mockup mug mengirim foto mug kosong dan desain sisi yang dipilih ke Nano Banana 2 dari Google melalui fal.ai. Edit foto menggunakan fal.ai, pemotongan cloud menggunakan Google Gemini, dan analisis kontras menggunakan {config?.analysisProvider ?? 'penyedia yang dicantumkan pada konfirmasi pengiriman'}. Server aplikasi di Vercel meneruskan salinan yang diperkecil. Layanan dapat memproses data di luar Indonesia. Retensi dapat berbeda menurut penyedia dan pengaturan akun.</p>
+        <p className="mt-2">Saat aktif, mockup mug atau tumbler mengirim foto produk kosong dan desain sisi yang dipilih ke Nano Banana 2 dari Google melalui fal.ai. Edit foto menggunakan fal.ai, pemotongan cloud menggunakan Google Gemini, dan analisis kontras menggunakan {config?.analysisProvider ?? 'penyedia yang dicantumkan pada konfirmasi pengiriman'}. Server aplikasi di Vercel meneruskan salinan yang diperkecil. Layanan dapat memproses data di luar Indonesia. Retensi dapat berbeda menurut penyedia dan pengaturan akun.</p>
         <p className="mt-2">Jika Anda meminta AI membuat foto atau menyarankan kalimat, instruksi atau teks yang relevan dikirim ke penyedia AI yang dikonfigurasi. Hindari memasukkan nama lengkap, alamat, nomor identitas, atau data pribadi lainnya.</p>
         <p className="mt-2">Gunakan hanya foto yang Anda berhak gunakan. Untuk pengiriman foto ke cloud, gunakan foto orang dewasa yang telah menyetujui pengiriman untuk fitur tersebut. Jangan kirim foto anak.</p>
       </section>

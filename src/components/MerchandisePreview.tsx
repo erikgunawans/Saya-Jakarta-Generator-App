@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { paintCardMockup, paintDrinkwareMockup, mugReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
+import { paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
 import blankDrinkwareUrl from '../assets/images/merchandise/blank-drinkware.png';
 import type { AbadSizeSpec } from '../templates';
 
@@ -88,20 +88,22 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
     setError('');
   }
 
-  async function compareMug() {
+  const productName = product === 'merch-tumbler' ? 'tumbler' : 'mug';
+
+  async function generateMockup() {
     const frame = frameRef.current;
     const photo = photoRef.current;
-    if (!frame || !photo || !mockupEnabled || !photoCleared || inFlight.current || result) return;
-    if (!confirmPhotoTransfer('Mockup mug (foto mug kosong dan desain pada sisi ini)', 'Google Nano Banana 2 melalui fal.ai')) return;
+    if (!drinkware || !frame || !photo || !mockupEnabled || !photoCleared || inFlight.current || result) return;
+    if (!confirmPhotoTransfer(`Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`, 'Google Nano Banana 2 melalui fal.ai')) return;
     const version = revision.current;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      const references = mugReferenceImages(photo, frame, requestedSide.current);
-      const response = await fetch('/api/mug-mockup', {
+      const references = drinkwareReferenceImages(photo, frame, drinkware, requestedSide.current);
+      const response = await fetch(`/api/${productName}-mockup`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...references, photoConsent: PHOTO_NOTICE_VERSION }),
+        body: JSON.stringify({ ...references, side: requestedSide.current ? 'logo' : 'graphic', photoConsent: PHOTO_NOTICE_VERSION }),
       });
       const data = await response.json();
       if (!response.ok || !data.imageDataUrl) throw new Error(data.error || 'Mockup AI belum tersedia.');
@@ -182,7 +184,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
             </div>
             {result && <div className="grid min-w-0 content-start justify-items-center gap-1">
               <span>Simulasi AI · Nano Banana 2</span>
-              <img src={result} alt={`Simulasi AI mug pada sisi ${side ? 'logo' : 'grafis'}`} className="h-auto w-full rounded-md" />
+              <img src={result} alt={`Simulasi AI ${productName} pada sisi ${side ? 'logo' : 'grafis'}`} className="h-auto w-full rounded-md" />
             </div>}
           </div>
           {product !== 'merch-emoney' && (
@@ -191,10 +193,10 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
               <button type="button" className="studio-merch-view" aria-pressed={side} onClick={() => showAngle(true)}>Sisi logo</button>
             </div>
           )}
-          {product === 'merch-mug' && <div className="grid justify-items-center gap-1 text-center">
+          {drinkware && <div className="grid justify-items-center gap-1 text-center">
             <button type="button" className="studio-merch-view"
               disabled={!canPaint || !mockupEnabled || !photoCleared || busy || Boolean(result)}
-              onClick={compareMug}>Buat mockup realistis</button>
+              onClick={generateMockup}>Buat mockup realistis</button>
             <p role="status" className="text-xs text-brand-quiet">{error || (busy ? 'Membuat simulasi AI…'
               : !mockupEnabled ? 'Simulasi AI belum aktif. Pratinjau langsung tersedia di perangkat.'
               : !photoCleared ? 'Konfirmasi hak penggunaan foto terlebih dahulu.'
