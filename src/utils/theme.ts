@@ -1,15 +1,24 @@
+const themeKey = 'saya-jakarta-theme';
+
 export function prefersDarkStudio(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    const saved = window.localStorage.getItem('saya-jakarta-theme');
-    if (saved === 'dark' || saved === 'light') return saved === 'dark';
+    return window.localStorage.getItem(themeKey) === 'dark';
   } catch {
-    // Browser privacy settings can make storage unavailable on the public sign-in page.
+    return false;
   }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-export function updateStudioFavicon(dark: boolean) {
+export function saveStudioTheme(dark: boolean) {
+  try {
+    window.localStorage.setItem(themeKey, dark ? 'dark' : 'light');
+  } catch {
+    // The selected theme still applies for this visit when storage is unavailable.
+  }
+}
+
+export function applyStudioTheme(dark: boolean) {
+  document.documentElement.classList.toggle('dark', dark);
   const icon = document.querySelector<HTMLLinkElement>('#studio-favicon');
   if (icon) icon.href = dark ? '/favicon-5abad-white.svg' : '/favicon-5abad-color.svg';
 }

@@ -1,4 +1,4 @@
-import { prefersDarkStudio, updateStudioFavicon } from './utils/theme';
+import { prefersDarkStudio, applyStudioTheme, saveStudioTheme } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
@@ -241,15 +241,7 @@ export default function App() {
   const [isDark, setIsDark] = useState<boolean>(prefersDarkStudio);
 
   useEffect(() => {
-    const root = document.documentElement;
-    updateStudioFavicon(isDark);
-    if (isDark) {
-      root.classList.add('dark');
-      window.localStorage.setItem('saya-jakarta-theme', 'dark');
-    } else {
-      root.classList.remove('dark');
-      window.localStorage.setItem('saya-jakarta-theme', 'light');
-    }
+    applyStudioTheme(isDark);
   }, [isDark]);
 
   // Template Family switch above Step 1
@@ -1084,6 +1076,7 @@ export default function App() {
 
   const handleAtomicLanguageSwitch = async (nextLang: AbadLogoLang) => {
     if (nextLang === abadLogoLang || isLocalizing) return;
+    if (!ABAD_LOGO_LANGUAGES.some((lang) => lang.id === nextLang && lang.available)) return;
 
     setIsLocalizing(true);
     setLocalizationError(null);
@@ -1556,40 +1549,29 @@ export default function App() {
                 <span>{isLocalizing ? 'Menerjemahkan…' : 'Bahasa'}</span>
               </span>
 
-              <button
-                type="button"
-                disabled={isLocalizing}
-                aria-pressed={abadLogoLang === 'id'}
-                onClick={() => void handleAtomicLanguageSwitch('id')}
-                title="Gunakan logo dan teks bahasa Indonesia"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait ${
-                  abadLogoLang === 'id'
-                    ? 'bg-brand-inverse text-brand-inverse'
-                    : 'text-brand-ink hover:underline'
-                }`}
-              >
-                Indonesia
-              </button>
-
-              <button
-                type="button"
-                disabled={isLocalizing}
-                aria-pressed={abadLogoLang === 'en'}
-                onClick={() => void handleAtomicLanguageSwitch('en')}
-                title="Use the English logo and copy"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait ${
-                  abadLogoLang === 'en'
-                    ? 'bg-brand-inverse text-brand-inverse'
-                    : 'text-brand-ink hover:underline'
-                }`}
-              >
-                English
-              </button>
+              {ABAD_LOGO_LANGUAGES.map((lang) => (
+                <button
+                  key={lang.id}
+                  type="button"
+                  disabled={!lang.available || isLocalizing}
+                  aria-pressed={abadLogoLang === lang.id}
+                  onClick={() => void handleAtomicLanguageSwitch(lang.id)}
+                  className={`inline-flex flex-col items-center rounded-md px-2 py-1 text-xs font-medium disabled:cursor-not-allowed ${
+                    abadLogoLang === lang.id ? 'bg-brand-inverse text-brand-inverse' : 'text-brand-quiet'
+                  }`}
+                >
+                  {lang.label}
+                  {!lang.available && <span className="text-[10px] leading-tight">Belum tersedia</span>}
+                </button>
+              ))}
             </div>}
 
             <button
               type="button"
-              onClick={() => setIsDark((prev) => !prev)}
+              onClick={() => {
+                saveStudioTheme(!isDark);
+                setIsDark(!isDark);
+              }}
               className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:underline whitespace-nowrap shrink-0"
               aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
             >
@@ -2760,15 +2742,17 @@ export default function App() {
                           <button
                             key={lang.id}
                             type="button"
-                            disabled={isLocalizing}
+                            disabled={!lang.available || isLocalizing}
+                            aria-pressed={selected}
                             onClick={() => void handleAtomicLanguageSwitch(lang.id)}
-                            className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                            className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed ${
                               selected
                                 ? 'border-[#139BFA] bg-brand-surface text-brand-ink'
-                                : 'border-brand-line bg-brand-surface text-brand-ink hover:border-[#139BFA]'
+                                : 'border-brand-line bg-brand-surface text-brand-quiet'
                             }`}
                           >
-                            {lang.id === 'id' ? 'Indonesia (ID)' : 'English (EN)'}
+                            {lang.label} ({lang.id.toUpperCase()})
+                            {!lang.available && <span className="block text-[11px] font-normal">Belum tersedia</span>}
                           </button>
                         );
                       })}

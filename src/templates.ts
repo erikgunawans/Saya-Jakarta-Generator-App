@@ -663,9 +663,9 @@ export function resolveStrictAbadAccentHex(accent: AbadHandColorKey | string): s
   return PALETTE.red;
 }
 
-export const ABAD_LOGO_LANGUAGES: { id: AbadLogoLang; label: string }[] = [
-  { id: 'id', label: 'Indonesia' },
-  { id: 'en', label: 'English' },
+export const ABAD_LOGO_LANGUAGES: { id: AbadLogoLang; label: string; available: boolean }[] = [
+  { id: 'id', label: 'Indonesia', available: true },
+  { id: 'en', label: 'English', available: false },
 ];
 
 export type AbadVisualCharacterId = 'Festive' | 'Adaptif' | 'Kontemporer';
