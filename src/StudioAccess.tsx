@@ -238,14 +238,14 @@ export default function StudioAccess() {
         {demoOpen && (
           <video
             aria-label="Panduan membuat poster di HP"
-            src="/demo/saya-jakarta-demo-hp.mp4?v=sore-jakarta-cerah"
-            poster="/demo/poster.jpg?v=sore-jakarta-cerah"
+            src="/demo/saya-jakarta-demo-hp.mp4?v=monas-desktop"
+            poster="/demo/poster.jpg?v=monas-desktop"
             controls
             playsInline
             autoPlay
           >
-            <track kind="captions" srcLang="id" label="Bahasa Indonesia" src="/demo/takarir-id.vtt?v=sore-jakarta-cerah" />
-            <a href="/demo/saya-jakarta-demo-hp.mp4?v=sore-jakarta-cerah">Buka video panduan</a>
+            <track kind="captions" srcLang="id" label="Bahasa Indonesia" src="/demo/takarir-id.vtt?v=monas-desktop" />
+            <a href="/demo/saya-jakarta-demo-hp.mp4?v=monas-desktop">Buka video panduan</a>
           </video>
         )}
       </dialog>
