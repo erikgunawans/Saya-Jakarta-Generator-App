@@ -4,7 +4,7 @@ import { COLOUR_SCHEMES, LAYOUTS, WORD_LIMIT } from '../templates';
 import { loadQuickStoryDraft, saveQuickStoryDraft, type QuickStoryDraft, type SavedQuickStoryDraft, type StoryPosition } from '../utils/quickStoryDraft';
 import { CopyCaptionButton } from './CopyCaptionButton';
 import { parseCaption } from '../utils/caption';
-import { downloadCanvasImage } from '../utils/exportImage';
+import { useImageExport } from './PhotoSave';
 import { prepareCampaignCanvas } from '../utils/renderer';
 import { computeSubjectMetrics, prepareCitizenSegmentation, segmentCitizenPortrait } from '../utils/segmentation';
 
@@ -30,6 +30,7 @@ const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-line px-4 py-2 font-medium hover:underline';
 
 export function QuickStory({ active, onExit }: { active: boolean; onExit: () => void }) {
+  const { saveCanvas, saveFile, pngLabel } = useImageExport();
   const [layout, setLayout] = useState(defaultLayout);
   const [scheme, setScheme] = useState(defaultScheme);
   const [step, setStep] = useState(0);
@@ -284,12 +285,15 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     setExporting(true);
     setExportError('');
     try {
-      const frame = document.createElement('canvas');
-      prepared.draw(frame, {
-        caption, photoOffsetX: position.x, photoOffsetY: position.y, photoScale: position.scale,
-      });
-      await downloadCanvasImage(frame, filename, 'png');
-      setDownloaded(true);
+      if (readyShare) {
+        setDownloaded(saveFile(readyShare) === 'download');
+      } else {
+        const frame = document.createElement('canvas');
+        prepared.draw(frame, {
+          caption, photoOffsetX: position.x, photoOffsetY: position.y, photoScale: position.scale,
+        });
+        setDownloaded(await saveCanvas(frame, filename, 'png') === 'download');
+      }
     } catch {
       setExportError('PNG gagal dibuat. Coba unduh lagi.');
     } finally {
@@ -654,7 +658,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
             onClick={() => goTo(step + 1)}>
             {step === 0 ? 'Lanjut ke cerita' : 'Lihat pratinjau'} <ArrowRight size={16} aria-hidden="true" />
           </button> : <button type="button" className={primary} disabled={!readyFrame || exporting || sharing} onClick={() => void download()}>
-            <Download size={16} aria-hidden="true" /> {exporting ? 'Menyiapkan PNG…' : 'Unduh PNG'}
+            <Download size={16} aria-hidden="true" /> {exporting ? 'Menyiapkan PNG…' : pngLabel}
           </button>}
         </div>
         {step === 2 && readyFrame && (

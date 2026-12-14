@@ -92,7 +92,8 @@ import { QuickStory } from './components/QuickStory';
 import { CitizenEditor } from './components/CitizenEditor';
 import { CopyCaptionButton } from './components/CopyCaptionButton';
 import { PhotoSourceTabs, photoAspectRatio } from './components/AiPhotoGenerator';
-import { downloadCanvasImage, type ImageFormat } from './utils/exportImage';
+import type { ImageFormat } from './utils/exportImage';
+import { PhotoSaveProvider, useImageExport } from './components/PhotoSave';
 import { AbadThumbnail } from './components/AbadThumbnail';
 import { BatchCsvSection, BatchPreviewPayload } from './components/BatchCsvSection';
 import merchIdcard from './assets/images/merchandise/idcard.webp';
@@ -237,6 +238,11 @@ function getFormattedDate(): string {
 }
 
 export default function App() {
+  return <PhotoSaveProvider><Studio /></PhotoSaveProvider>;
+}
+
+function Studio() {
+  const { saveCanvas, pngLabel } = useImageExport();
   // Theme state (persists only UI dark mode preference, never uploaded photos)
   const [isDark, setIsDark] = useState<boolean>(prefersDarkStudio);
 
@@ -1513,7 +1519,7 @@ export default function App() {
         });
       }
 
-      await downloadCanvasImage(exportCanvas, exportBasename, format);
+      await saveCanvas(exportCanvas, exportBasename, format);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Gagal mengunduh gambar.');
     } finally {
@@ -2045,7 +2051,7 @@ export default function App() {
                     className="inline-flex items-center gap-2 rounded-lg studio-primary-action px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     <Download className="h-4 w-4" />
-                    <span>Unduh PNG</span>
+                    <span>{pngLabel}</span>
                   </button>
 
                   <button

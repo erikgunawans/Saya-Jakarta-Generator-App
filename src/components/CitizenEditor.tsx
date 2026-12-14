@@ -3,7 +3,7 @@ import { Check, Download, ImagePlus, Loader2, Sparkles, Upload } from 'lucide-re
 import { ABAD_HAND_COLORS, ABAD_SIZES, LAYOUTS, PRESET_PHOTOS } from '../templates';
 import type { AbadBgKey, AbadHandColorKey } from '../templates';
 import { ensureOfficialHashtags } from '../utils/campaignHashtags';
-import { downloadCanvasImage } from '../utils/exportImage';
+import { useImageExport } from './PhotoSave';
 import { renderCitizenCanvas } from '../utils/renderer';
 import { segmentCitizenPortrait } from '../utils/segmentation';
 import { CopyCaptionButton } from './CopyCaptionButton';
@@ -24,6 +24,7 @@ type Portrait = { image: HTMLImageElement; source: string; name: string };
 type SegmentationResult = Awaited<ReturnType<typeof segmentCitizenPortrait>>;
 
 export function CitizenEditor({ active }: { active: boolean }) {
+  const { saveCanvas, pngLabel } = useImageExport();
   const [style, setStyle] = useState<'A' | 'B'>('A');
   const [background, setBackground] = useState<AbadBgKey>('white');
   const [handColor, setHandColor] = useState<AbadHandColorKey>('green');
@@ -154,7 +155,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
     setExporting(true);
     setExportError('');
     try {
-      await downloadCanvasImage(rendered.frame, `saya-jakarta_${style.toLowerCase()}_${format.id}`, formatId);
+      await saveCanvas(rendered.frame, `saya-jakarta_${style.toLowerCase()}_${format.id}`, formatId);
     } catch {
       setExportError('Gambar belum berhasil diunduh. Coba lagi.');
     } finally {
@@ -221,7 +222,7 @@ export function CitizenEditor({ active }: { active: boolean }) {
         {portrait ? (
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={`${button} studio-primary-action inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('png')}>
-              <Download size={16} /> Unduh PNG
+              <Download size={16} /> {pngLabel}
             </button>
             <button type="button" className={`${button} inline-flex items-center gap-2`} disabled={!ready || exporting} onClick={() => download('jpg')}>
               <Download size={16} /> Unduh JPG
