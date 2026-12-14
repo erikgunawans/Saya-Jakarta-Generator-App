@@ -1,3 +1,4 @@
+import { PrivacyNotice } from './components/PrivacyNotice';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import skyline from './assets/images/access/3.webp';
@@ -38,11 +39,19 @@ const exhibition = [
 const App = lazy(() => import('./App'));
 type Session = { authenticated: boolean; googleConfigured: boolean };
 
+const motionPreference = '(prefers-reduced-motion: reduce)';
+
+function savesData() {
+  const browser = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return browser.connection?.saveData === true;
+}
+
 export default function StudioAccess() {
   const [session, setSession] = useState<Session | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [background, setBackground] = useState({ current: 0, previous: null as number | null });
-  const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [paused, setPaused] = useState(() => window.matchMedia(motionPreference).matches || savesData());
   const authenticated = session?.authenticated;
   const featured = exhibition[background.current];
 
@@ -55,24 +64,47 @@ export default function StudioAccess() {
   }
 
   const signup = location.pathname === '/daftar';
+  const privacyPage = location.pathname === '/privasi';
   const authError = new URLSearchParams(location.search).has('error');
 
   useEffect(() => {
+    if (privacyPage || authenticated) return;
+    const originalTitle = document.title;
+    document.title = (signup ? 'Daftar ke studio' : 'Masuk ke studio') + ' · Saya Jakarta';
+    return () => { document.title = originalTitle; };
+  }, [authenticated, privacyPage, signup]);
+
+  useEffect(() => {
+    const preference = window.matchMedia(motionPreference);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setPaused(true);
+    };
+    preference.addEventListener('change', onChange);
+    return () => preference.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (privacyPage) return;
+    let active = true;
     const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     fetch('/auth/session', { signal: controller.signal, cache: 'no-store' })
       .then(response => {
         if (!response.ok) throw new Error('Unable to check session');
         return response.json() as Promise<Session>;
       })
-      .then(setSession)
-      .catch(() => {
-        if (!controller.signal.aborted) setUnavailable(true);
-      });
-    return () => controller.abort();
-  }, []);
+      .then(result => { if (active) setSession(result); })
+      .catch(() => { if (active) setUnavailable(true); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [attempt, privacyPage]);
 
   useEffect(() => {
-    if (paused || authenticated) return;
+    if (paused || authenticated || privacyPage) return;
     let cancelled = false;
     async function findNextImage() {
       for (let offset = 1; offset < exhibition.length && !cancelled; offset += 1) {
@@ -89,10 +121,13 @@ export default function StudioAccess() {
       return null;
     }
 
-    const nextImage = findNextImage();
+    let nextImage: Promise<number | null> | undefined;
+    const preload = window.setTimeout(() => {
+      if (!document.hidden && !savesData()) nextImage = findNextImage();
+    }, 7500);
     const timer = window.setInterval(async () => {
       if (document.hidden) return;
-      const nextIndex = await nextImage;
+      const nextIndex = await (nextImage ??= findNextImage());
       if (!cancelled && !document.hidden && nextIndex !== null) {
         window.clearInterval(timer);
         setBackground({ current: nextIndex, previous: background.current });
@@ -100,17 +135,29 @@ export default function StudioAccess() {
     }, 9000);
     return () => {
       cancelled = true;
+      window.clearTimeout(preload);
       window.clearInterval(timer);
     };
-  }, [authenticated, background.current, paused]);
+  }, [authenticated, background.current, paused, privacyPage]);
+
+  if (privacyPage) return <PrivacyNotice />;
 
   if (session?.authenticated) {
     return <Suspense fallback={<p className="access-loading" role="status">Membuka studio…</p>}><App /></Suspense>;
   }
 
+  let statusMessage = '';
+  if (unavailable) statusMessage = 'Layanan masuk belum dapat dihubungi. Silakan coba lagi.';
+  else if (!session) statusMessage = 'Menyiapkan akses Google…';
+  else if (!session.googleConfigured) statusMessage = 'Masuk dengan Google belum tersedia.';
+  else if (authError) statusMessage = 'Masuk dengan Google belum berhasil. Silakan coba lagi.';
+
   return (
     <main className="access-page">
-      <img className="access-anniversary-mark" src="/assets/logo-5abad-white.svg" alt="5 Abad Jakarta" />
+      <header className="access-masthead">
+        <img className="access-wordmark" src="/assets/logo-saya-jakarta-white.svg" alt="Saya … Jakarta" />
+        <img className="access-anniversary-mark" src="/assets/logo-5abad-white.svg" alt="5 Abad Jakarta" />
+      </header>
       <div className="access-art" aria-hidden="true">
         {[background.previous, background.current].map((index) => {
           if (index === null) return null;
@@ -127,32 +174,31 @@ export default function StudioAccess() {
       </div>
       <div className="access-form">
         <section className="access-card" aria-labelledby="access-title">
-          <div className="access-marks">
-            <img src="/assets/logo-saya-jakarta-white.svg" alt="Saya … Jakarta" />
-          </div>
-          <h1 id="access-title">{signup ? 'Daftar ke studio' : 'Masuk ke studio'}</h1>
+          <h1 id="access-title">{signup ? 'Daftar ke' : 'Masuk ke'} <em>studio</em></h1>
           <p>Buat visual dari foto dan cerita Anda untuk merayakan 5 Abad Jakarta.</p>
-          {session?.googleConfigured ? (
-            <a className="access-google" href="/auth/google">
-              {signup ? 'Daftar dengan Google' : 'Masuk dengan Google'}
-              <ArrowUpRight size={18} aria-hidden="true" />
-            </a>
-          ) : (
-            <button className="access-google" type="button" disabled>
-              {signup ? 'Daftar dengan Google' : 'Masuk dengan Google'}
-            </button>
-          )}
-          {(authError || unavailable || session?.googleConfigured === false) && (
-            <p className="access-status" role="status">
-              {unavailable ? 'Layanan masuk sedang tidak tersedia. Muat ulang untuk mencoba lagi.'
-                : session?.googleConfigured === false ? 'Google Sign-In belum dikonfigurasi.'
-                : 'Masuk dengan Google belum berhasil. Silakan coba lagi.'}
-            </p>
-          )}
+          <button
+            className="access-google"
+            type="button"
+            aria-disabled={!unavailable && !session?.googleConfigured}
+            aria-describedby="access-status"
+            onClick={() => {
+              if (unavailable) {
+                setUnavailable(false);
+                setAttempt(value => value + 1);
+              } else if (session?.googleConfigured) {
+                window.location.assign('/auth/google');
+              }
+            }}
+          >
+            <span>{unavailable ? 'Coba lagi' : signup ? 'Daftar dengan Google' : 'Masuk dengan Google'}</span>
+            <ArrowUpRight size={18} aria-hidden="true" />
+          </button>
+          <p className="access-status" id="access-status" role="status">{statusMessage}</p>
           <p className="access-switch">
             {signup ? 'Sudah punya akun?' : 'Baru di studio?'}{' '}
             <a href={signup ? '/masuk' : '/daftar'}>{signup ? 'Masuk' : 'Daftar'}</a>
           </p>
+
           <div className="access-credit">
             <img className="access-community-mark" src="/assets/prakarsa-warga.jpg" alt="Prakarsa Warga" width={150} height={150} />
             <p className="access-disclaimer">
@@ -160,6 +206,7 @@ export default function StudioAccess() {
               Aplikasi ini diprakarsai oleh Prakarsa Warga dan dibuat oleh Erik G Supriatna, warga Jakarta yang saat ini mengabdi di salah satu anak usaha BUMD Jakarta.
             </p>
           </div>
+          <a className="access-privacy" href="/privasi">Kebijakan Privasi</a>
         </section>
       </div>
       <figure className="access-exhibition" aria-label="Galeri 5 Abad Jakarta">

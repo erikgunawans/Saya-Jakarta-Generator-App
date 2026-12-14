@@ -43,7 +43,6 @@ import { MeasuredLogo, renderAbadCanvas, renderCampaignCanvas } from '../utils/r
 import {
   SubjectMetrics,
   computeSubjectMetrics,
-  hasRealTransparency,
   segmentInBrowser,
 } from '../utils/segmentation';
 import { ZipEntry, createZipBlob } from '../utils/zip';
@@ -116,78 +115,7 @@ function loadImageFromUrl(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function encodeImageForCutoutApi(
-  img: HTMLImageElement,
-  file: File,
-): Promise<{ imageBase64: string; mimeType: string }> {
-  const maxDim = 1600;
-  const needsResize = Math.max(img.naturalWidth, img.naturalHeight) > maxDim;
-
-  if (!needsResize && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
-      reader.readAsDataURL(file);
-    });
-    return {
-      imageBase64: dataUrl.split(',')[1] || '',
-      mimeType: file.type,
-    };
-  }
-
-  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Kanvas tidak tersedia.');
-  ctx.drawImage(img, 0, 0, w, h);
-
-  const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-  const dataUrl = canvas.toDataURL(mimeType, 0.92);
-  return {
-    imageBase64: dataUrl.split(',')[1] || '',
-    mimeType,
-  };
-}
-
-async function computeCutoutForBatch(
-  img: HTMLImageElement,
-  file: File,
-  mode: 'A' | 'B',
-  preferDeviceOnly: boolean,
-): Promise<{ cutoutImg: HTMLImageElement; cutoutMetrics: SubjectMetrics }> {
-  if (!preferDeviceOnly) {
-    try {
-      const payload = await encodeImageForCutoutApi(img, file);
-      const resp = await fetch('/api/cutout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...payload,
-          treatment: mode,
-        }),
-      });
-      if (resp.ok) {
-        const json = (await resp.json()) as { imageDataUrl?: string };
-        if (json.imageDataUrl) {
-          const cutImg = await loadImageFromUrl(json.imageDataUrl);
-          if (hasRealTransparency(cutImg)) {
-            return {
-              cutoutImg: cutImg,
-              cutoutMetrics: computeSubjectMetrics(cutImg),
-            };
-          }
-        }
-      }
-    } catch {
-      // Fall back to in-browser segmentation automatically
-    }
-  }
-
+async function computeCutoutForBatch(img: HTMLImageElement, mode: 'A' | 'B') {
   const deviceDataUrl = await segmentInBrowser(img, mode);
   const cutImg = await loadImageFromUrl(deviceDataUrl);
   return {
@@ -222,7 +150,6 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
   const [rowFileOverrides, setRowFileOverrides] = useState<Record<number, File>>({});
   const [batchTreatment, setBatchTreatment] = useState<TreatmentId>(defaultTreatment);
   const [batchPhotoFilter, setBatchPhotoFilter] = useState<PhotoFilterId>(defaultPhotoFilter);
-  const [preferDeviceOnly, setPreferDeviceOnly] = useState(false);
   const [isDraggingBatch, setIsDraggingBatch] = useState(false);
 
   const [isExportingZip, setIsExportingZip] = useState(false);
@@ -406,6 +333,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
 
   const handleExportZip = async (exportScale: 1 | 2) => {
     if (readyRows.length === 0 || isExportingZip) return;
+    if (readyRows.some(item => item.photoSource?.kind === 'upload') && !window.confirm('Pastikan Anda berhak menggunakan semua foto yang dimasukkan dalam ekspor batch. Foto diproses di perangkat. Lanjutkan ekspor?')) return;
 
     cancelExportRef.current = false;
     setIsExportingZip(true);
@@ -471,12 +399,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         if (needsCutout) {
           let cachedCutout = photoAssets.cutoutByMode[cutoutMode];
           if (!cachedCutout) {
-            cachedCutout = await computeCutoutForBatch(
-              photoAssets.originalImg,
-              photoAssets.file,
-              cutoutMode,
-              preferDeviceOnly,
-            );
+            cachedCutout = await computeCutoutForBatch(photoAssets.originalImg, cutoutMode);
             photoAssets.cutoutByMode[cutoutMode] = cachedCutout;
           }
           cutoutImg = cachedCutout.cutoutImg;
@@ -698,17 +621,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
             <span className="text-xs font-medium text-brand-ink">
               Perlakuan foto batch
             </span>
-            {batchTreatment !== 'C' && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-brand-quiet">
-                <input
-                  type="checkbox"
-                  checked={preferDeviceOnly}
-                  onChange={(e) => setPreferDeviceOnly(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-brand-line accent-[#139BFA]"
-                />
-                <span>Potong di perangkat saja</span>
-              </label>
-            )}
+            <span className="text-[11px] text-brand-quiet">Diproses di perangkat</span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1.5">
             {TREATMENTS.map((item) => {

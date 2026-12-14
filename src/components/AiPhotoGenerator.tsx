@@ -1,3 +1,4 @@
+import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION } from '../utils/photoPrivacy';
 import { ImagePlus, Loader2 } from 'lucide-react';
 import { useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
@@ -32,6 +33,9 @@ interface AiPhotoGeneratorProps {
   draft?: ReturnType<typeof usePhotoSourceDraft>;
   aspectRatio: PhotoAspectRatio;
   logoCorner: PhotoLogoCorner;
+  editSource?: HTMLImageElement | null;
+  canEditSource?: boolean;
+  cloudEditsEnabled?: boolean;
   onPhoto: (file: File, signal: AbortSignal) => void | Promise<void>;
 }
 
@@ -78,11 +82,27 @@ async function generatedPhotoFile(dataUrl: unknown, pillar: PhotoPillarId): Prom
   return file;
 }
 
-export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: AiPhotoGeneratorProps) {
+function encodeEditSource(image: HTMLImageElement) {
+  const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Foto tidak dapat disiapkan untuk diedit.');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.84);
+}
+
+export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft, editSource, canEditSource, cloudEditsEnabled = false }: AiPhotoGeneratorProps) {
   const id = useId();
   const localDraft = usePhotoSourceDraft();
   const { value: { pillar, prompt }, update } = draft ?? localDraft;
   const [pending, setPending] = useState(false);
+  const [mode, setMode] = useState<'create' | 'edit'>('create');
+  const [editPrompt, setEditPrompt] = useState('');
+  const editing = mode === 'edit' && Boolean(editSource);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -101,7 +121,8 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
   }
 
   async function generate() {
-    if (request.current) return;
+    if (request.current || (editing && (!cloudEditsEnabled || !editSource || !canEditSource || !editPrompt.trim()))) return;
+    if (editing && !confirmPhotoTransfer('Edit foto', 'fal.ai')) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -111,7 +132,13 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
       const response = await fetch('/api/generate-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pillar, prompt: prompt.trim(), aspectRatio, logoCorner }),
+        body: JSON.stringify({
+          pillar,
+          prompt: (editing ? editPrompt : prompt).trim(),
+          aspectRatio,
+          logoCorner,
+          ...(editing && editSource ? { editImage: encodeEditSource(editSource), photoConsent: PHOTO_NOTICE_VERSION } : {}),
+        }),
         signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
@@ -121,7 +148,10 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
       const file = await generatedPhotoFile(result?.imageDataUrl, pillar);
       if (controller.signal.aborted) return;
       await onPhoto(file, controller.signal);
-      if (!controller.signal.aborted) setNotice('Foto siap digunakan.');
+      if (!controller.signal.aborted) {
+        setNotice(editing ? 'Hasil edit siap digunakan.' : 'Foto siap digunakan.');
+        if (editing) setEditPrompt('');
+      }
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(cause instanceof Error ? cause.message : 'Gagal membuat foto. Coba lagi.');
@@ -136,7 +166,19 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
 
   return (
     <div className="space-y-3 text-brand-ink">
-      <fieldset>
+      {editSource && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Mode foto AI">
+          {(['create', 'edit'] as const).map(value => (
+            <button key={value} type="button" aria-pressed={mode === value} disabled={pending || (value === 'edit' && !cloudEditsEnabled)}
+              className="studio-option min-h-11 px-3 text-xs font-semibold"
+              onClick={() => { resetRequest(); setMode(value); }}>
+              {value === 'create' ? 'Buat foto baru' : 'Edit foto saat ini'}
+            </button>
+          ))}
+        </div>
+      )}
+      {editSource && !cloudEditsEnabled && <p className="text-xs text-brand-quiet">Edit foto di cloud belum diaktifkan. Anda tetap bisa menyesuaikan foto di perangkat.</p>}
+      {!editing && <fieldset>
         <legend className="mb-2 text-xs font-medium">Pilar fotografi</legend>
         <div className="flex flex-wrap gap-1.5">
           {PHOTOGRAPHY_PILLARS.map((item) => (
@@ -158,33 +200,47 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft }: Ai
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
+      {editing && (
+        <div className="flex items-center gap-2 rounded-md border border-brand-line p-2">
+          <img src={editSource?.src} alt="Foto yang akan diedit" className="size-12 shrink-0 rounded object-cover" />
+          <p className="text-xs text-brand-quiet">
+            Foto saat ini dikirim ke fal.ai saat Anda menekan Terapkan edit.
+            {!canEditSource && ' Konfirmasi hak guna foto terlebih dahulu.'}
+          </p>
+        </div>
+      )}
       <div>
-        <label htmlFor={`${id}-prompt`} className="block text-xs font-medium">Detail foto (opsional)</label>
+        <label htmlFor={`${id}-prompt`} className="block text-xs font-medium">
+          {editing ? 'Perubahan yang diinginkan' : 'Detail foto (opsional)'}
+        </label>
+        <p className="mt-1 text-xs text-brand-quiet">Jangan masukkan nama lengkap, alamat, atau data pribadi dalam instruksi AI.</p>
         <textarea
           id={`${id}-prompt`}
-          value={prompt}
+          value={editing ? editPrompt : prompt}
+          disabled={pending}
           onChange={(event) => {
             resetRequest();
-            update({ prompt: event.target.value });
+            if (editing) setEditPrompt(event.target.value);
+            else update({ prompt: event.target.value });
           }}
           maxLength={600}
           rows={2}
-          placeholder={selectedPillar.description}
+          placeholder={editing ? 'Contoh: hangatkan pencahayaan dan pertahankan subjek utama.' : selectedPillar.description}
           className="mt-1.5 block w-full resize-y rounded-md border border-brand-line bg-brand-surface px-3 py-2 text-xs font-normal text-brand-ink"
         />
       </div>
       <button
         type="button"
         onClick={generate}
-        disabled={pending}
+        disabled={pending || (editing && (!canEditSource || !editPrompt.trim()))}
         className="inline-flex items-center gap-2 rounded-md bg-brand-inverse px-3 py-2 text-xs font-medium text-brand-inverse"
       >
         {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ImagePlus aria-hidden className="size-4" />}
-        {pending ? 'Membuat foto…' : 'Buat foto'}
+        {pending ? (editing ? 'Mengedit foto…' : 'Membuat foto…') : (editing ? 'Terapkan edit' : 'Buat foto')}
       </button>
       <div role="status" className={pending || notice ? 'text-xs' : 'sr-only'}>
-        {pending ? 'Foto sedang dibuat.' : notice}
+        {pending ? (editing ? 'Foto sedang diedit.' : 'Foto sedang dibuat.') : notice}
       </div>
       {error && <p role="alert" className="border-l-2 border-[#FC482E] pl-2 text-xs">{error}</p>}
     </div>

@@ -54,12 +54,12 @@ const DRINKWARE_PHOTOS = {
   'merch-mug': {
     width: 570, height: 451, cropY: 0, cropX: [152, 814],
     centers: [379, 1156], radius: 139, printTop: 103, printBottom: 366,
-    topCurve: 24, bottomCurve: 29, maxArc: 3.3,
+    topCurve: 24, bottomCurve: 29,
   },
   'merch-tumbler': {
     width: 590, height: 569, cropY: 455, cropX: [118, 809],
     centers: [381, 1154], radius: 93, printTop: 593, printBottom: 794,
-    topCurve: 15, bottomCurve: 20, maxArc: 1.24,
+    topCurve: 15, bottomCurve: 20,
   },
 } as const;
 
@@ -94,7 +94,9 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
   const sourceHeight = artwork.height * (tumbler ? (side ? 0.25 : 0.59) : 1);
   const printTop = lowerFace ? 855 : surface.printTop;
   const printBottom = lowerFace ? 974 : surface.printBottom;
-  const printArc = tumbler ? 2.55 : surface.maxArc;
+  // One print pixel has the same physical scale on both axes at the front meridian.
+  const centerHeight = (printBottom + surface.bottomCurve) - (printTop + surface.topCurve);
+  const printArc = tumbler ? 2.55 : (sourceWidth / sourceHeight) * centerHeight / radius;
   const sampleWidth = Math.max(1, sourceWidth / (radius * scale * printArc));
   ctx.globalCompositeOperation = 'multiply';
   for (let x = Math.ceil((center - radius) * scale); x < (center + radius) * scale; x++) {
@@ -109,4 +111,22 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
     ctx.drawImage(artwork, sourceX, sourceTop, sampleWidth, sourceHeight, x, top, 1, bottom - top);
   }
   ctx.restore();
+}
+
+export function mugReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasElement, logoSide: boolean) {
+  const surface = DRINKWARE_PHOTOS['merch-mug'];
+  const reference = document.createElement('canvas');
+  reference.width = surface.width;
+  reference.height = surface.height;
+  const context = reference.getContext('2d');
+  if (!context) throw new Error('Kanvas tidak tersedia.');
+  context.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height,
+    0, 0, surface.width, surface.height);
+  const blank = reference.toDataURL('image/jpeg', 0.92);
+  const faceWidth = artwork.width / 2;
+  reference.width = Math.min(1000, faceWidth);
+  reference.height = Math.round(reference.width * artwork.height / faceWidth);
+  context.drawImage(artwork, logoSide ? faceWidth : 0, 0, faceWidth, artwork.height,
+    0, 0, reference.width, reference.height);
+  return { blank, artwork: reference.toDataURL('image/jpeg', 0.94) };
 }

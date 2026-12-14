@@ -1,4 +1,5 @@
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
+import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -206,21 +207,8 @@ function prepareVisionPreviewForApi(img: HTMLImageElement): {
 
 async function prepareUploadForApi(
   img: HTMLImageElement,
-  originalFile: File,
 ): Promise<{ imageBase64: string; mimeType: string }> {
   const maxDim = 1600;
-  const needsResize = Math.max(img.naturalWidth, img.naturalHeight) > maxDim;
-
-  if (!needsResize && originalFile.size <= 2_750_000 && ['image/jpeg', 'image/png', 'image/webp'].includes(originalFile.type)) {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('Gagal membaca berkas foto.'));
-      reader.readAsDataURL(originalFile);
-    });
-    const base64 = dataUrl.split(',')[1] || '';
-    return { imageBase64: base64, mimeType: originalFile.type };
-  }
 
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -405,6 +393,16 @@ export default function App() {
 
   // Step 2: In-memory photo, preset gallery & cutout state (never stored on disk or localStorage)
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [photoPrivacy, setPhotoPrivacy] = useState<PhotoPrivacyConfig | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/privacy/config', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(config => { if (!controller.signal.aborted) setPhotoPrivacy(config); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [isGeneratedPhoto, setIsGeneratedPhoto] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<PresetPhotoId | null>(null);
   const [loadingPresetId, setLoadingPresetId] = useState<PresetPhotoId | null>(null);
@@ -569,17 +567,18 @@ export default function App() {
   );
 
   const runGeminiCutout = useCallback(
-    async (img: HTMLImageElement, file: File, targetMode: CutoutApiMode, jobId: number) => {
+    async (img: HTMLImageElement, targetMode: CutoutApiMode, jobId: number) => {
       setIsProcessingCutout(true);
       setCutoutNotice('Memproses pemotongan latar otomatis dengan Gemini...');
       try {
-        const payload = await prepareUploadForApi(img, file);
+        const payload = await prepareUploadForApi(img);
         const resp = await fetch('/api/cutout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...payload,
             treatment: targetMode,
+            photoConsent: PHOTO_NOTICE_VERSION,
           }),
         });
 
@@ -640,10 +639,10 @@ export default function App() {
     if (originalImg && originalFile && !cutoutImg && !isProcessingCutout) {
       if (nextFamily === '5-abad' && abadTemplateId === 'H1') {
         const jobId = ++cutoutJobRef.current;
-        void runGeminiCutout(originalImg, originalFile, 'subject', jobId);
+        void runDeviceCutout(originalImg, 'subject', jobId);
       } else if (nextFamily === 'saya-jakarta' && (treatment === 'A' || treatment === 'B')) {
         const jobId = ++cutoutJobRef.current;
-        void runGeminiCutout(originalImg, originalFile, treatment, jobId);
+        void runDeviceCutout(originalImg, treatment, jobId);
       }
     }
   };
@@ -652,20 +651,11 @@ export default function App() {
     : coBrandingSystem === 'sistem-02' && coBrandingLockup === 'center' ? 'top-center' : 'top-left';
 
   const runPhotoVisionAnalysis = useCallback(
-    async (
-      img: HTMLImageElement,
-      options?: {
-        language?: AbadLogoLang;
-        keepDismissState?: boolean;
-        applyBackgroundSync?: boolean;
-      },
-    ) => {
+    async (img: HTMLImageElement) => {
       const jobId = ++visionJobRef.current;
       setIsAnalyzingPhoto(true);
       setPhotoAnalysisError(null);
-      if (!options?.keepDismissState) {
-        setBusyBannerDismissed(false);
-      }
+      setBusyBannerDismissed(false);
 
       try {
         const preview = prepareVisionPreviewForApi(img);
@@ -675,7 +665,8 @@ export default function App() {
           body: JSON.stringify({
             ...preview,
             logoCorner,
-            language: options?.language ?? abadLogoLang,
+            language: abadLogoLang,
+            photoConsent: PHOTO_NOTICE_VERSION,
           }),
         });
 
@@ -699,9 +690,7 @@ export default function App() {
         };
 
         setPhotoAnalysis(analysis);
-        if (options?.applyBackgroundSync !== false) {
-          setAbadBackground(analysis.recommendedLogoVariant === 'white' ? 'ink' : 'white');
-        }
+        if (family === '5-abad') setAbadBackground(analysis.recommendedLogoVariant === 'white' ? 'ink' : 'white');
       } catch (err) {
         if (visionJobRef.current !== jobId) return;
         setPhotoAnalysisError(
@@ -713,8 +702,29 @@ export default function App() {
         }
       }
     },
-    [abadLogoLang, logoCorner],
+    [abadLogoLang, family, logoCorner],
   );
+
+  const clearPhotoAnalysis = () => {
+    visionJobRef.current += 1;
+    setIsAnalyzingPhoto(false);
+    setPhotoAnalysis(null);
+    setPhotoAnalysisError(null);
+  };
+
+  const requestCloudPhotoProcessing = (operation: 'cutout' | 'analysis') => {
+    if (!originalImg || !photoPrivacy?.cloudEnabled || (!rightsConfirmed && !isGeneratedPhoto)) return;
+    if (operation === 'analysis') {
+      if (confirmPhotoTransfer('Analisis kontras', photoPrivacy.analysisProvider)) {
+        void runPhotoVisionAnalysis(originalImg);
+      }
+      return;
+    }
+    const mode = family === '5-abad' ? 'subject' : treatment;
+    if (mode !== 'C' && confirmPhotoTransfer('Pemotongan latar', photoPrivacy.cutoutProvider)) {
+      void runGeminiCutout(originalImg, mode, ++cutoutJobRef.current);
+    }
+  };
 
   const processUploadedFile = async (
     file: File,
@@ -758,23 +768,17 @@ export default function App() {
       setPhotoOffsetY(0);
       setPhotoScalePct(100);
 
-      if (generation && !(targetFamily === '5-abad' && targetAbadTemplate === 'H3')) {
-        visionJobRef.current += 1;
-        setIsAnalyzingPhoto(false);
-        setPhotoAnalysis(null);
-        setPhotoAnalysisError(null);
-      } else {
-        void runPhotoVisionAnalysis(img, { applyBackgroundSync: !overrideMode });
-      }
+      clearPhotoAnalysis();
+      setRightsConfirmed(Boolean(generation));
 
       if (targetFamily === '5-abad') {
         if (targetAbadTemplate === 'H1') {
           const jobId = ++cutoutJobRef.current;
-          void runGeminiCutout(img, file, 'subject', jobId);
+          void runDeviceCutout(img, 'subject', jobId);
         }
       } else if (targetTreatment === 'A' || targetTreatment === 'B') {
         const jobId = ++cutoutJobRef.current;
-        void runGeminiCutout(img, file, targetTreatment, jobId);
+        void runDeviceCutout(img, targetTreatment, jobId);
       }
     } catch {
       URL.revokeObjectURL(objectUrl);
@@ -818,22 +822,17 @@ export default function App() {
       setPhotoOffsetX(0);
       setPhotoOffsetY(0);
       setPhotoScalePct(100);
-      if (!photoAnalysis && !isAnalyzingPhoto) {
-        void runPhotoVisionAnalysis(originalImg, {
-          applyBackgroundSync: !overrideMode,
-        });
-      }
       if (targetFamily === '5-abad') {
         if (targetAbadTemplate === 'H1' && !cutoutImg) {
           const jobId = ++cutoutJobRef.current;
-          void runGeminiCutout(originalImg, originalFile, 'subject', jobId);
+          void runDeviceCutout(originalImg, 'subject', jobId);
         }
       } else if (
         (targetTreatment === 'A' || targetTreatment === 'B') &&
         (!cutoutImg || treatment !== targetTreatment)
       ) {
         const jobId = ++cutoutJobRef.current;
-        void runGeminiCutout(originalImg, originalFile, targetTreatment, jobId);
+        void runDeviceCutout(originalImg, targetTreatment, jobId);
       }
       return;
     }
@@ -881,18 +880,16 @@ export default function App() {
       setPhotoScalePct(100);
       setLoadingPresetId(null);
 
-      void runPhotoVisionAnalysis(img, {
-        applyBackgroundSync: !overrideMode,
-      });
+      clearPhotoAnalysis();
 
       if (targetFamily === '5-abad') {
         if (targetAbadTemplate === 'H1') {
           const jobId = ++cutoutJobRef.current;
-          void runGeminiCutout(img, file, 'subject', jobId);
+          void runDeviceCutout(img, 'subject', jobId);
         }
       } else if (targetTreatment === 'A' || targetTreatment === 'B') {
         const jobId = ++cutoutJobRef.current;
-        void runGeminiCutout(img, file, targetTreatment, jobId);
+        void runDeviceCutout(img, targetTreatment, jobId);
       }
     } catch {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -976,7 +973,7 @@ export default function App() {
 
     if ((nextTreatment === 'A' || nextTreatment === 'B') && originalImg && originalFile) {
       const jobId = ++cutoutJobRef.current;
-      void runGeminiCutout(originalImg, originalFile, nextTreatment, jobId);
+      void runDeviceCutout(originalImg, nextTreatment, jobId);
     }
   };
 
@@ -997,7 +994,7 @@ export default function App() {
 
     if (nextTemplate === 'H1' && originalImg && originalFile && !cutoutImg && !isProcessingCutout) {
       const jobId = ++cutoutJobRef.current;
-      void runGeminiCutout(originalImg, originalFile, 'subject', jobId);
+      void runDeviceCutout(originalImg, 'subject', jobId);
     }
   };
 
@@ -1072,13 +1069,6 @@ export default function App() {
 
       if (!hasAnyCopy) {
         setAbadLogoLang(nextLang);
-        if (originalImg) {
-          void runPhotoVisionAnalysis(originalImg, {
-            language: nextLang,
-            keepDismissState: true,
-            applyBackgroundSync: false,
-          });
-        }
         return;
       }
 
@@ -1122,13 +1112,6 @@ export default function App() {
         setAbadSocialCaption(data.caption ? ensureOfficialHashtags(data.caption) : '');
       }
 
-      if (originalImg) {
-        void runPhotoVisionAnalysis(originalImg, {
-          language: nextLang,
-          keepDismissState: true,
-          applyBackgroundSync: false,
-        });
-      }
     } catch (err) {
       // Keep abadLogoLang unchanged on failure so English copy never pairs with Indonesian logo (or vice versa)
       setLocalizationError(
@@ -1258,6 +1241,7 @@ export default function App() {
   useEffect(() => {
     const preview = previewCanvasRef.current;
     if (!preview) return;
+    merchandisePreviewRef.current?.invalidate();
     // Keep asynchronous logo and font loads from painting over a newer selection.
     const frame = document.createElement('canvas');
     let cancelled = false;
@@ -1581,6 +1565,7 @@ export default function App() {
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               <span className="hidden sm:inline">{isDark ? 'Mode terang' : 'Mode gelap'}</span>
             </button>
+            <a href="/privasi" className="studio-sign-out">Privasi</a>
             <form action="/auth/logout" method="post">
               <button type="submit" className="studio-sign-out" aria-label="Keluar" title="Keluar">
                 <LogOut size={16} aria-hidden="true" />
@@ -1847,6 +1832,8 @@ export default function App() {
                   </div>
                   <div style={{ display: showMerchandise ? undefined : 'none' }}>
                     <MerchandisePreview key={merchandiseId} image={merchandiseImage} surface={merchandiseSurface}
+                      mockupEnabled={Boolean(photoPrivacy?.mugMockupAvailable)}
+                      photoCleared={!originalImg || rightsConfirmed || isGeneratedPhoto}
                       product={productMockup} name={activeAbadSize.name} previewRef={merchandisePreviewRef} />
                   </div>
                 </>
@@ -2768,13 +2755,12 @@ export default function App() {
                 2. Foto utama
               </h2>
 
-              {/* Pre-upload Google privacy notice & official photography guidance */}
+              <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
+                Memilih foto tidak mengirim gambar ke server. Pemotongan latar dilakukan di perangkat.
+                {' '}<a href="/privasi" className="underline underline-offset-2">Kebijakan Privasi</a>
+              </p>
               {family === 'saya-jakarta' ? (
                 <>
-                  <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
-                    Pada mode <strong>Potong orang</strong> atau <strong>Potong benda</strong>, foto
-                    yang Anda unggah dikirim ke layanan Google untuk pemotongan latar otomatis. Analisis kontras foto menggunakan penyedia AI yang dikonfigurasi (fal.ai, Google, atau OpenRouter).
-                  </p>
                   <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {treatment === 'A'
                       ? 'Panduan foto manusia: gunakan ekspresi atau aktivitas natural dengan ruang di atas kepala agar efek pop-out di atas lingkaran tampak tiga dimensi.'
@@ -2785,10 +2771,6 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <p className="mt-2 text-xs leading-relaxed text-brand-quiet">
-                    Pada template <strong>H1 (foto di depan tangan)</strong>, foto dikirim ke
-                    layanan Google untuk pemotongan latar otomatis. Analisis kontras foto menggunakan penyedia AI yang dikonfigurasi (fal.ai, Google, atau OpenRouter).
-                  </p>
                   <p className="mt-2 text-[11px] leading-relaxed text-brand-quiet">
                     {abadTemplateId === 'H1'
                       ? 'Subjek tampil di depan siluet tangan 5 jari (dengan efek pop-out pada siluet utuh 0°, atau berdiri utuh tanpa masking saat memakai preset tangan terpotong).'
@@ -2806,6 +2788,7 @@ export default function App() {
                   logoCorner={logoCorner}
                   editSource={originalImg}
                   canEditSource={rightsConfirmed || isGeneratedPhoto}
+                  cloudEditsEnabled={photoPrivacy?.cloudEnabled ?? false}
                   deviceUpload={
                     <label
                       onDragOver={(e) => {
@@ -2914,6 +2897,23 @@ export default function App() {
                   </span>
                 </label>}
               </div>
+
+              {originalImg && photoPrivacy?.cloudEnabled && (
+                <div className="mt-4 space-y-2 rounded-lg border border-brand-line p-3">
+                  <p className="text-xs font-semibold">Pemrosesan foto di cloud · Opsional</p>
+                  {!rightsConfirmed && !isGeneratedPhoto && <p className="text-xs text-brand-quiet">Konfirmasi hak penggunaan foto terlebih dahulu.</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {((family === 'saya-jakarta' && treatment !== 'C') || (family === '5-abad' && abadTemplateId === 'H1')) && (
+                      <button type="button" className="min-h-11 rounded-lg border border-brand-line px-3 text-xs disabled:opacity-50"
+                        disabled={!rightsConfirmed && !isGeneratedPhoto || isProcessingCutout}
+                        onClick={() => requestCloudPhotoProcessing('cutout')}>Potong latar dengan Google</button>
+                    )}
+                    <button type="button" className="min-h-11 rounded-lg border border-brand-line px-3 text-xs disabled:opacity-50"
+                      disabled={!rightsConfirmed && !isGeneratedPhoto || isAnalyzingPhoto}
+                      onClick={() => requestCloudPhotoProcessing('analysis')}>Analisis kontras dengan AI</button>
+                  </div>
+                </div>
+              )}
 
               {/* Low-res warning */}
               {lowResWarning !== null && (

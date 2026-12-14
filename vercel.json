@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "bun run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/dispatch.ts": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/auth/:path*", "destination": "/api/dispatch?studioRoute=auth/:path*" },
+    { "source": "/api/:action(suggest|mug-mockup|generate-image|cutout|citizen-caption|generate-copy|localize-copy|analyze-photo)", "destination": "/api/dispatch?studioRoute=api/:action" },
+    { "source": "/privacy/config", "destination": "/api/dispatch?studioRoute=privacy/config" },
+    { "source": "/privasi", "destination": "/index.html" },
+    { "source": "/masuk", "destination": "/index.html" },
+    { "source": "/daftar", "destination": "/index.html" }
+  ]
+}

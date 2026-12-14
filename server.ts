@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { auth, requireSession } from './auth.ts';
+import { PHOTO_NOTICE_VERSION } from './src/utils/photoPrivacy.ts';
+import { campaignTextProvider, generateWithFal, renderMugWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
 import { brandSentenceCase } from './src/utils/brand.ts';
 import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
 import {
@@ -28,6 +30,41 @@ const PORT = Number(process.env.PORT) || 3000;
 app.use('/auth', auth);
 app.use('/api', requireSession);
 app.use(express.json({ limit: '25mb' }));
+
+function photoPrivacyConfig() {
+  const controller = process.env.PRIVACY_CONTROLLER_NAME?.trim() ?? '';
+  const contact = process.env.PRIVACY_CONTACT_EMAIL?.trim() ?? '';
+  const textProvider = campaignTextProvider();
+  const contactConfigured = Boolean(controller) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+  const cloudEnabled = contactConfigured && process.env.PHOTO_CLOUD_APPROVED === 'true';
+  return {
+    cloudEnabled,
+    mugMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
+      && (cloudEnabled || process.env.MUG_MOCKUP_APPROVED === 'true'),
+    controller,
+    contact,
+    cutoutProvider: 'Google Gemini',
+    analysisProvider: textProvider === 'fal' ? 'fal.ai (gateway OpenRouter)' : textProvider === 'openrouter' ? 'OpenRouter' : 'Google Gemini',
+  };
+}
+
+app.get('/privacy/config', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(photoPrivacyConfig());
+});
+
+function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'mugMockupAvailable' = 'cloudEnabled') {
+  res.set('Cache-Control', 'no-store');
+  if (!photoPrivacyConfig()[feature]) {
+    res.status(403).json({ error: 'Pemrosesan foto di cloud belum diaktifkan. Gunakan pemrosesan di perangkat.' });
+    return false;
+  }
+  if (req.body?.photoConsent !== PHOTO_NOTICE_VERSION) {
+    res.status(400).json({ error: 'Konfirmasi pengiriman foto diperlukan untuk fitur ini.' });
+    return false;
+  }
+  return true;
+}
+
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -88,10 +125,9 @@ app.post('/api/suggest', async (req, res) => {
       return;
     }
 
-    const ai = getGeminiClient();
     const userSentence = `Saya ${trimmedMiddle} Jakarta.`;
 
-    const response = await ai.models.generateContent({
+    const response = await generateCampaignContent({
       model: 'gemini-4-hydrogen',
       contents: `Kalimat awal pengguna: "${userSentence}"
 
@@ -179,6 +215,25 @@ function asPhotoDataUrl(bytes?: string): string | null {
   return `data:${mime};base64,${bytes}`;
 }
 
+app.post('/api/mug-mockup', async (req, res) => {
+  if (!requirePhotoConsent(req, res, 'mugMockupAvailable')) return;
+  const { blank, artwork } = req.body;
+  const validReference = (value: unknown) => typeof value === 'string' && value.length <= 1_800_000
+    && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
+  if (!validReference(blank) || !validReference(artwork)) {
+    res.status(400).json({ error: 'Dua referensi gambar mug tidak valid.' });
+    return;
+  }
+  try {
+    res.json(await renderMugWithFal(blank, artwork));
+  } catch (error) {
+    const providerError = error instanceof ProviderError;
+    res.status(providerError ? error.status : 502).json({
+      error: providerError ? error.message : 'Mockup AI belum berhasil dibuat. Pratinjau langsung tetap tersedia.',
+    });
+  }
+});
+
 app.post('/api/generate-image', async (req, res) => {
   const pillar = PHOTOGRAPHY_PILLARS.find((item) => item.id === req.body?.pillar);
   const corner = PHOTO_LOGO_CORNERS.find((item) => item === req.body?.logoCorner);
@@ -189,9 +244,25 @@ app.post('/api/generate-image', async (req, res) => {
     return;
   }
 
-  const prompt = buildPhotoPrompt(pillar, direction.trim(), corner, aspectRatio);
+  const editImage = req.body?.editImage;
+  if (editImage !== undefined && !requirePhotoConsent(req, res)) return;
+  if (editImage !== undefined && (
+    typeof editImage !== 'string' || editImage.length > 2_000_000 ||
+    !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(editImage) || !direction.trim()
+  )) {
+    res.status(400).json({ error: 'Pilih foto dan tulis perubahan yang ingin diterapkan.' });
+    return;
+  }
+
+  const prompt = editImage
+    ? `Edit this photo as requested. Preserve the main subject and unmentioned details. Do not add typography, watermarks, or campaign logos. Edit direction: ${direction.trim()}`
+    : buildPhotoPrompt(pillar, direction.trim(), corner, aspectRatio);
   const filtered = 'Model menolak permintaan foto ini. Coba deskripsi lain.';
   try {
+    if (editImage || useFalImages()) {
+      res.json(await generateWithFal(prompt, aspectRatio, editImage));
+      return;
+    }
     const enterprise = process.env.GOOGLE_GENAI_USE_ENTERPRISE ?? process.env.GOOGLE_GENAI_USE_VERTEXAI;
     const ai = enterprise?.toLowerCase() === 'true' ? new GoogleGenAI({ enterprise: true }) : getGeminiClient();
     let model = IMAGEN_MODEL;
@@ -228,9 +299,9 @@ app.post('/api/generate-image', async (req, res) => {
     }
     res.json({ imageDataUrl, model });
   } catch (err) {
-    if (err instanceof ApiError && imageFilterReason.test(err.message)) {
+    if ((err instanceof ProviderError && err.status === 422) || (err instanceof ApiError && imageFilterReason.test(err.message))) {
       res.status(422).json({ error: filtered });
-    } else if (err instanceof ApiError && err.status === 429) {
+    } else if ((err instanceof ApiError || err instanceof ProviderError) && err.status === 429) {
       res.status(429).json({ error: 'Kuota pembuatan foto sedang penuh. Coba lagi nanti.' });
     } else {
       res.status(502).json({ error: 'Layanan pembuatan foto belum tersedia. Periksa konfigurasi model dan coba lagi.' });
@@ -239,6 +310,7 @@ app.post('/api/generate-image', async (req, res) => {
 });
 
 app.post('/api/cutout', async (req, res) => {
+  if (!requirePhotoConsent(req, res)) return;
   try {
     const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
     const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : '';
@@ -339,33 +411,44 @@ function sanitizeServerSentenceCase(raw: string): string {
   return brandSentenceCase(cleaned);
 }
 
-async function generateFlashContentWithFallback(
-  ai: GoogleGenAI,
-  request: {
-    contents: Parameters<GoogleGenAI['models']['generateContent']>[0]['contents'];
-    config: Parameters<GoogleGenAI['models']['generateContent']>[0]['config'];
-  },
-) {
+type CampaignRequest = {
+  model?: string;
+  contents: string | { parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> };
+  config: NonNullable<Parameters<GoogleGenAI['models']['generateContent']>[0]['config']>;
+};
+
+async function generateCampaignContent({ model, contents, config }: CampaignRequest) {
+  const provider = campaignTextProvider();
+  if (provider === 'fal' || provider === 'openrouter') {
+    const content = typeof contents === 'string' ? contents : contents.parts.flatMap(
+      (part): Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }> => {
+        if (part.text) return [{ type: 'text', text: part.text }];
+        if (!part.inlineData) return [];
+        const { mimeType, data } = part.inlineData;
+        return [{ type: 'image_url', image_url: { url: `data:${mimeType};base64,${data}` } }];
+      },
+    );
+    return generateChat(provider,
+      `${config.systemInstruction ?? ''}
+Return one JSON object matching this schema: ${JSON.stringify(config.responseSchema)}`,
+      content,
+    );
+  }
+
+  const ai = getGeminiClient();
+  let response: GenerateContentResponse;
   try {
-    return await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: request.contents,
-      config: request.config,
-    });
+    response = await ai.models.generateContent({ model: model ?? 'gemini-2.5-flash', contents, config });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/404|NOT_FOUND|not found|unsupported model/i.test(msg)) {
-      return await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: request.contents,
-        config: {
-          ...request.config,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
-    }
-    throw err;
+    if (model || !/404|NOT_FOUND|not found|unsupported model/i.test(msg)) throw err;
+    response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents,
+      config: { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+    });
   }
+  return { text: response.text, blocked: responseWasBlocked(response) };
 }
 
 app.post('/api/citizen-caption', async (req, res) => {
@@ -376,7 +459,7 @@ app.post('/api/citizen-caption', async (req, res) => {
   }
   const opening = 'Harapan saya untuk Jakarta';
   try {
-    const response = await generateFlashContentWithFallback(getGeminiClient(), {
+    const response = await generateCampaignContent({
       contents: `Lengkapi kalimat "${opening} …" dengan satu harapan warga yang konkret, hangat, dan singkat untuk masa depan Jakarta. Gunakan bahasa Indonesia sehari-hari dan sudut pandang orang pertama. Kembalikan hanya kelanjutan kalimat, tanpa mengulang pembukanya dan tanpa tagar.\nTopik warga: ${JSON.stringify(topic.trim() || 'Kehidupan sehari-hari warga Jakarta')}`,
       config: {
         systemInstruction: 'Anda menyunting cerita warga untuk kampanye 5 Abad Jakarta. Gunakan kapitalisasi kalimat, ejaan nama diri yang tepat, dan angka 5 dalam nama kampanye.',
@@ -388,7 +471,7 @@ app.post('/api/citizen-caption', async (req, res) => {
         },
       },
     });
-    if (responseWasBlocked(response)) {
+    if (response.blocked) {
       res.status(422).json({ error: 'Model belum dapat menulis harapan untuk topik ini. Coba topik lain.' });
       return;
     }
@@ -430,7 +513,6 @@ app.post('/api/generate-copy', async (req, res) => {
         ? req.body.templateCategory.trim().slice(0, 80)
         : 'social';
 
-    const ai = getGeminiClient();
     const targetLanguageLabel = isEnglish ? 'English' : 'Bahasa Indonesia';
     const numeralRule = isEnglish
       ? 'Always use the numeral "5 Centuries" (NEVER spell out "Five Centuries" and NEVER write "Lima Abad").'
@@ -452,7 +534,7 @@ Strict Brand Copywriting Guardrails:
 2. subheadline: 1 concise supporting sentence in strict Sentence Case (8 to 14 words). NEVER use ALL CAPS or all-lowercase. ${numeralRule}
 3. caption: Write 2 to 3 short paragraphs in sentence case for a social media post tailored to the visual character, era, and topic in ${targetLanguageLabel}. End the caption with these exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
 
-    const response = await generateFlashContentWithFallback(ai, {
+    const response = await generateCampaignContent({
       contents: prompt,
       config: {
         systemInstruction: `You are the official Brand Storyteller & Copy Director for "5 Abad Jakarta: Kota Global & Berbudaya" ("5 Centuries of Jakarta: A Global & Cultural City"). Return valid JSON strictly obeying Sentence Case, numeral "5" rules, word-count limits, and official hashtags.`,
@@ -539,7 +621,6 @@ app.post('/api/localize-copy', async (req, res) => {
       return;
     }
 
-    const ai = getGeminiClient();
     const targetName = targetLang === 'en' ? 'English' : 'Bahasa Indonesia';
     const numeralRule =
       targetLang === 'en'
@@ -563,7 +644,7 @@ Rules:
 4. bodyCopy: Translate naturally in Sentence Case if non-empty. ${numeralRule}
 5. caption: If non-empty, translate paragraphs naturally in sentence case into ${targetName} while preserving paragraph breaks and ending with exact official hashtags: #5AbadJakarta #KotaGlobalDanBerbudaya #SayaJakarta`;
 
-    const response = await generateFlashContentWithFallback(ai, {
+    const response = await generateCampaignContent({
       contents: prompt,
       config: {
         systemInstruction: `You are the bilingual Indonesian/English Localization Director for "5 Abad Jakarta: Kota Global & Berbudaya" / "5 Centuries of Jakarta: A Global & Cultural City". Return accurate JSON preserving empty fields and strict Sentence Case.`,
@@ -620,6 +701,7 @@ Rules:
 });
 
 app.post('/api/analyze-photo', async (req, res) => {
+  if (!requirePhotoConsent(req, res)) return;
   try {
     const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
     const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : '';
@@ -641,7 +723,6 @@ app.post('/api/analyze-photo', async (req, res) => {
       return;
     }
 
-    const ai = getGeminiClient();
     const suggestionLang = isEnglish ? 'English' : 'Bahasa Indonesia';
 
     const visionPrompt = `Analyze this photograph for official "5 Abad Jakarta" brand logo legibility and background visual clutter.
@@ -656,7 +737,7 @@ Focus specifically on the ${logoCorner} logo placement zone (roughly the upper 2
 3. suggestion:
    - Write 1 concise, helpful sentence in ${suggestionLang} explaining the luminance/clutter in the logo corner. If isTooBusy is true, explicitly recommend switching to the Hand Silhouette Mask (H2) layout so the photo sits cleanly inside the 5-finger silhouette.`;
 
-    const response = await generateFlashContentWithFallback(ai, {
+    const response = await generateCampaignContent({
       contents: {
         parts: [
           {
@@ -761,4 +842,6 @@ async function startServer() {
   });
 }
 
-startServer();
+export default app;
+
+if (!process.env.VERCEL) void startServer();
