@@ -1,0 +1,137 @@
+{
+  "TransJakarta": {
+    "color": "TransJakarta.svg",
+    "white": "TransJakarta_light.svg",
+    "black": "TransJakarta_dark.svg"
+  },
+  "PLN": {
+    "color": "PLN.svg",
+    "white": "PLN_light.svg",
+    "black": "PLN_dark.svg"
+  },
+  "Sarana_Jaya": {
+    "color": "Sarana_Jaya.svg",
+    "white": "Sarana_Jaya_light.svg",
+    "black": "Sarana_Jaya_dark.svg"
+  },
+  "Saranawisesa": {
+    "color": "Saranawisesa.svg",
+    "white": "Saranawisesa_light.svg",
+    "black": "Saranawisesa_dark.svg"
+  },
+  "Pulo_Mas_Jaya": {
+    "color": "Pulo_Mas_Jaya.svg",
+    "white": "Pulo_Mas_Jaya_light.svg",
+    "black": "Pulo_Mas_Jaya_dark.svg"
+  },
+  "Pertamina_Retail": {
+    "color": "Pertamina_Retail.svg",
+    "white": "Pertamina_Retail_light.svg",
+    "black": "Pertamina_Retail_dark.svg"
+  },
+  "Petross": {
+    "color": "Petross.svg",
+    "white": "Petross_light.svg",
+    "black": "Petross_dark.svg"
+  },
+  "Pertamina_Gas_Negara": {
+    "color": "Pertamina_Gas_Negara.svg",
+    "white": "Pertamina_Gas_Negara_light.svg",
+    "black": "Pertamina_Gas_Negara_dark.svg"
+  },
+  "Pasar_Jaya": {
+    "color": "Pasar_Jaya.svg",
+    "white": "Pasar_Jaya_light.svg",
+    "black": "Pasar_Jaya_dark.svg"
+  },
+  "Paljaya": {
+    "color": "Paljaya.svg",
+    "white": "Paljaya_light.svg",
+    "black": "Paljaya_dark.svg"
+  },
+  "PAM_Jaya": {
+    "color": "PAM_Jaya.svg",
+    "white": "PAM_Jaya_light.svg",
+    "black": "PAM_Jaya_dark.svg"
+  },
+  "Jakpro_Memiontec_Air": {
+    "color": "Jakpro_Memiontec_Air.svg",
+    "white": "Jakpro_Memiontec_Air_light.svg",
+    "black": "Jakpro_Memiontec_Air_dark.svg"
+  },
+  "LRT_Jakarta": {
+    "color": "LRT_Jakarta.svg",
+    "white": "LRT_Jakarta_light.svg",
+    "black": "LRT_Jakarta_dark.svg"
+  },
+  "MRT_Jakarta": {
+    "color": "MRT_Jakarta.svg",
+    "white": "MRT_Jakarta_light.svg",
+    "black": "MRT_Jakarta_dark.svg"
+  },
+  "JIP": {
+    "color": "JIP.svg",
+    "white": "JIP_light.svg",
+    "black": "JIP_dark.svg"
+  },
+  "JUP": {
+    "color": "JUP.svg",
+    "white": "JUP_light.svg",
+    "black": "JUP_dark.svg"
+  },
+  "Jamkrida": {
+    "color": "Jamkrida.svg",
+    "white": "Jamkrida_light.svg",
+    "black": "Jamkrida_dark.svg"
+  },
+  "JIEP": {
+    "color": "JIEP.svg",
+    "white": "JIEP_light.svg",
+    "black": "JIEP_dark.svg"
+  },
+  "Jakkon": {
+    "color": "Jakkon.svg",
+    "white": "Jakkon_light.svg",
+    "black": "Jakkon_dark.svg"
+  },
+  "Jakpro": {
+    "color": "Jakpro.svg",
+    "white": "Jakpro_light.svg",
+    "black": "Jakpro_dark.svg"
+  },
+  "Jakarta_SES_Energi": {
+    "color": "Jakarta_SES_Energi.svg",
+    "white": "Jakarta_SES_Energi_light.svg",
+    "black": "Jakarta_SES_Energi_dark.svg"
+  },
+  "Jakarta_Solusi_Lestari": {
+    "color": "Jakarta_Solusi_Lestari.svg",
+    "white": "Jakarta_Solusi_Lestari_light.svg",
+    "black": "Jakarta_Solusi_Lestari_dark.svg"
+  },
+  "Food_Station": {
+    "color": "Food_Station.svg",
+    "white": "Food_Station_light.svg",
+    "black": "Food_Station_dark.svg"
+  },
+  "Dharma_Jaya": {
+    "color": "Dharma_Jaya.svg",
+    "white": "Dharma_Jaya_light.svg",
+    "black": "Dharma_Jaya_dark.svg"
+  },
+  "Aksara_Andalan_Prima": {
+    "color": "Aksara_Andalan_Prima.svg",
+    "white": "Aksara_Andalan_Prima_light.svg",
+    "black": "Aksara_Andalan_Prima_dark.svg"
+  },
+  "Bank_Jakarta": {
+    "color": "Bank_Jakarta.svg",
+    "white": "Bank_Jakarta_light.svg",
+    "black": "Bank_Jakarta_dark.svg"
+  },
+  "Ancol": {
+    "color": "Ancol.svg",
+    "white": "Ancol_light.svg",
+    "black": "Ancol_dark.svg"
+  }
+}

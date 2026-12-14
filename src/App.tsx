@@ -1,3 +1,4 @@
+import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -398,6 +399,9 @@ export default function App() {
   // Optional institution logo (in memory only, used in Saya … Jakarta)
   const [institutionLogo, setInstitutionLogo] = useState<MeasuredLogo | null>(null);
   const [institutionPreviewUrl, setInstitutionPreviewUrl] = useState<string | null>(null);
+  const [institutionLogoBusy, setInstitutionLogoBusy] = useState(false);
+  const [institutionLogoError, setInstitutionLogoError] = useState<string | null>(null);
+  const institutionLogoRequest = useRef(0);
 
   // Step 3: Position, scale & professional color grading filter
   const [photoOffsetX, setPhotoOffsetX] = useState(0);
@@ -493,7 +497,7 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      if (institutionPreviewUrl) URL.revokeObjectURL(institutionPreviewUrl);
+      if (institutionPreviewUrl?.startsWith('blob:')) URL.revokeObjectURL(institutionPreviewUrl);
     };
   }, [institutionPreviewUrl]);
 
@@ -1141,28 +1145,42 @@ export default function App() {
     }
   };
 
-  const handleInstitutionLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    const url = URL.createObjectURL(file);
+  const applyInstitutionLogo = async (url: string, svgText?: Promise<string>) => {
+    const request = ++institutionLogoRequest.current;
+    setInstitutionLogoBusy(true);
+    setInstitutionLogoError(null);
+    let applied = false;
     try {
-      const isSvg =
-        file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
       const [img, svgSize] = await Promise.all([
         loadImageElement(url),
-        isSvg ? file.text().then(parseSvgIntrinsicSize).catch(() => null) : Promise.resolve(null),
+        svgText?.then(parseSvgIntrinsicSize).catch(() => null),
       ]);
-      const measured = measureArtworkBounds(img, svgSize);
+      if (request !== institutionLogoRequest.current) return;
+      setInstitutionLogo(measureArtworkBounds(img, svgSize));
       setInstitutionPreviewUrl(url);
-      setInstitutionLogo(measured);
+      applied = true;
     } catch {
-      URL.revokeObjectURL(url);
+      if (request === institutionLogoRequest.current) {
+        setInstitutionLogoError('Logo gagal dimuat. Coba pilih atau unggah kembali.');
+      }
+    } finally {
+      if (!applied && url.startsWith('blob:')) URL.revokeObjectURL(url);
+      if (request === institutionLogoRequest.current) setInstitutionLogoBusy(false);
     }
   };
 
+  const handleInstitutionLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
+    void applyInstitutionLogo(URL.createObjectURL(file), isSvg ? file.text() : undefined);
+  };
+
   const handleRemoveInstitutionLogo = () => {
+    institutionLogoRequest.current += 1;
+    setInstitutionLogoBusy(false);
+    setInstitutionLogoError(null);
     setInstitutionPreviewUrl(null);
     setInstitutionLogo(null);
   };
@@ -2997,49 +3015,15 @@ export default function App() {
                 </div>
               )}
 
-              {/* Optional Institution Logo (only for Saya … Jakarta family) */}
               {family === 'saya-jakarta' && (
-                <div className="mt-5 border-t border-brand-line pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-brand-ink">
-                        Logo instansi (opsional)
-                      </p>
-                      <p className="text-[11px] font-normal text-brand-quiet">
-                        Ditampilkan di sebelah kanan lambang Jaya Raya dengan tinggi sejajar.
-                      </p>
-                    </div>
-
-                    {institutionPreviewUrl ? (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <img
-                          src={institutionPreviewUrl}
-                          alt="Logo instansi"
-                          className="h-8 w-auto max-w-20 rounded border border-brand-line bg-brand-surface p-0.5 object-contain"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleRemoveInstitutionLogo}
-                          className="rounded-lg border border-brand-line p-1.5 text-brand-quiet hover:underline"
-                          aria-label="Hapus logo instansi"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-1.5 text-xs font-medium text-brand-ink hover:underline whitespace-nowrap shrink-0">
-                        <ImagePlus className="h-3.5 w-3.5" />
-                        <span>Unggah logo</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/svg+xml,image/jpeg,image/webp"
-                          onChange={handleInstitutionLogoUpload}
-                          className="sr-only"
-                        />
-                      </label>
-                    )}
-                  </div>
-                </div>
+                <InstitutionLogoPicker
+                  selectedUrl={institutionPreviewUrl}
+                  busy={institutionLogoBusy}
+                  error={institutionLogoError}
+                  onSelect={url => void applyInstitutionLogo(url)}
+                  onUpload={handleInstitutionLogoUpload}
+                  onRemove={handleRemoveInstitutionLogo}
+                />
               )}
             </section>
 
