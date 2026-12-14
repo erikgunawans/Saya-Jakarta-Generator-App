@@ -1,6 +1,6 @@
 import { PrivacyNotice } from './components/PrivacyNotice';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Monitor, Pause, Play, Smartphone, X } from 'lucide-react';
 import skyline from './assets/images/access/3.webp';
 import monas from './assets/images/access/1.webp';
 import selamatDatang from './assets/images/access/2.webp';
@@ -39,6 +39,28 @@ const exhibition = [
 const App = lazy(() => import('./App'));
 type Session = { authenticated: boolean; googleConfigured: boolean };
 
+const demos = {
+  mobile: {
+    title: 'Demo HP',
+    description: 'Buat poster dari foto, pilih warna, lalu unduh.',
+    src: '/demo/saya-jakarta-demo-hp.mp4?v=monas-desktop',
+    poster: '/demo/poster.jpg?v=monas-desktop',
+    captions: '/demo/takarir-id.vtt?v=monas-desktop',
+    icon: Smartphone,
+  },
+  desktop: {
+    title: 'Demo desktop',
+    description: 'Pilih atau unggah logo instansi, lalu lihat desain pada mug.',
+    src: '/demo/saya-jakarta-demo-desktop.mp4',
+    poster: '/demo/poster-desktop.jpg',
+    captions: '/demo/takarir-desktop-id.vtt',
+    icon: Monitor,
+  },
+} as const;
+
+type DemoId = keyof typeof demos;
+const demoIds: DemoId[] = ['mobile', 'desktop'];
+
 const motionPreference = '(prefers-reduced-motion: reduce)';
 
 function savesData() {
@@ -54,6 +76,23 @@ export default function StudioAccess() {
   const [paused, setPaused] = useState(() => window.matchMedia(motionPreference).matches || savesData());
   const demoDialog = useRef<HTMLDialogElement>(null);
   const [demoOpen, setDemoOpen] = useState(false);
+  const player = useRef<HTMLVideoElement>(null);
+  const [demoId, setDemoId] = useState<DemoId | null>(null);
+  const lastChoice = useRef<DemoId>('mobile');
+  const demo = demoId ? demos[demoId] : null;
+
+  useEffect(() => {
+    if (demoOpen) {
+      const target = demoId ? '.access-demo-back' : `[data-choice="${lastChoice.current}"]`;
+      demoDialog.current?.querySelector<HTMLButtonElement>(target)?.focus();
+    }
+  }, [demoId, demoOpen]);
+
+  function stopDemo() {
+    player.current?.pause();
+    setDemoId(null);
+  }
+
   const authenticated = session?.authenticated;
   const featured = exhibition[background.current];
 
@@ -227,27 +266,54 @@ export default function StudioAccess() {
         ref={demoDialog}
         className="access-demo-dialog"
         aria-labelledby="access-demo-title"
-        onClose={() => setDemoOpen(false)}
+        data-view={demoId ?? 'chooser'}
+        onClose={() => {
+          stopDemo();
+          setDemoOpen(false);
+        }}
       >
         <div className="access-demo-header">
-          <h2 id="access-demo-title">Cara menggunakan Saya Jakarta</h2>
+          {demo && (
+            <button type="button" className="access-demo-back" onClick={stopDemo}>
+              <ChevronLeft size={18} aria-hidden="true" /> Pilih demo lain
+            </button>
+          )}
+          <h2 id="access-demo-title">{demo?.title ?? 'Cara menggunakan Saya Jakarta'}</h2>
           <button type="button" aria-label="Tutup video" onClick={() => demoDialog.current?.close()}>
             <X size={22} aria-hidden="true" />
           </button>
         </div>
-        {demoOpen && (
+        {demoOpen && (demo ? (
           <video
-            aria-label="Panduan membuat poster di HP"
-            src="/demo/saya-jakarta-demo-hp.mp4?v=monas-desktop"
-            poster="/demo/poster.jpg?v=monas-desktop"
+            ref={player}
+            key={demoId}
+            aria-label={`${demo.title} — ${demo.description}`}
+            src={demo.src}
+            poster={demo.poster}
             controls
             playsInline
             autoPlay
           >
-            <track kind="captions" srcLang="id" label="Bahasa Indonesia" src="/demo/takarir-id.vtt?v=monas-desktop" />
-            <a href="/demo/saya-jakarta-demo-hp.mp4?v=monas-desktop">Buka video panduan</a>
+            <track kind="captions" srcLang="id" label="Bahasa Indonesia" src={demo.captions} />
+            <a href={demo.src}>Buka video panduan</a>
           </video>
-        )}
+        ) : (
+          <div className="access-demo-choices">
+            {demoIds.map(id => {
+              const { title, description, icon: Icon } = demos[id];
+              return (
+                <button type="button" key={id} data-choice={id} onClick={() => {
+                  lastChoice.current = id;
+                  setDemoId(id);
+                }}>
+                  <Icon size={25} aria-hidden="true" />
+                  <span><strong>{title}</strong><small>{description}</small></span>
+                  <Play size={18} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </dialog>
       <figure className="access-exhibition" aria-label="Galeri 5 Abad Jakarta">
         <div className="access-exhibition-frame" data-layout={featured.crop === 'photo' ? 'photo' : 'artwork'}>

@@ -1589,7 +1589,7 @@
   }
   .access-demo-trigger:hover { background: #e2ece4; }
   .access-demo-dialog {
-    width: min(100% - 1.5rem, max(19rem, 49dvh), 32rem);
+    width: min(100% - 1.5rem, 32rem);
     max-height: calc(100dvh - 1.5rem);
     margin: auto;
     overflow: auto;
@@ -1597,6 +1597,30 @@
     background: #101c30;
     color: #fff;
   }
+  .access-demo-dialog[data-view="mobile"] {
+    width: min(100% - 1.5rem, max(19rem, 49dvh), 32rem);
+  }
+  .access-demo-dialog[data-view="desktop"] {
+    width: min(100% - 1.5rem, 72rem, 155dvh);
+  }
+  .access-demo-choices { display: grid; gap: 0.65rem; padding: 0.5rem 1rem 1rem; }
+  .access-demo-choices button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    text-align: left;
+    border: 1px solid #597082;
+    border-radius: 0.8rem;
+    background: #1b3043;
+    cursor: pointer;
+  }
+  .access-demo-choices button:hover { background: #253e51; }
+  .access-demo-choices button:focus-visible { outline: 2px solid #8ee6d1; outline-offset: 2px; }
+  .access-demo-choices svg { color: #8ee6d1; }
+  .access-demo-choices strong, .access-demo-choices small { display: block; }
+  .access-demo-choices small { margin-top: 0.2rem; color: #d2e2eb; font-size: 0.9rem; }
   .access-demo-dialog::backdrop { background: #091421dc; }
   .access-demo-header {
     display: flex;
@@ -1614,6 +1638,16 @@
     border-radius: 50%;
     cursor: pointer;
   }
+  .access-demo-header .access-demo-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+    border-radius: 0.4rem;
+    color: #a1ead8;
+    font-size: 0.875rem;
+  }
+  .access-demo-dialog[data-view="desktop"] video { aspect-ratio: 16 / 9; }
   .access-demo-header button:hover { background: #26374d; }
   .access-demo-header button:focus-visible { outline: 2px solid #8ee6d1; }
   .access-demo-dialog video {
