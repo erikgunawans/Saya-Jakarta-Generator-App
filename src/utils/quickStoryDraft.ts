@@ -1,3 +1,5 @@
+import type { LayoutId, SchemeId } from '../templates';
+
 export interface StoryPosition {
   x: number;
   y: number;
@@ -8,6 +10,8 @@ export interface QuickStoryDraft {
   story: string;
   file: File | null;
   cutout?: Blob;
+  layoutId?: LayoutId;
+  schemeId?: SchemeId;
   rightsConfirmed: boolean;
   step: number;
   position: StoryPosition;

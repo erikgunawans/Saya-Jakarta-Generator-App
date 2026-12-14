@@ -1,9 +1,9 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { finishDrinkwareLogo, paintCardMockup, paintDrinkwareMockup, drinkwareReferenceImages, type ProductMockup } from '../utils/merchandiseMockup';
+import { finishDrinkwareMockup, paintCardMockup, paintDrinkwareMockup, drinkwareLightingReference, type ProductMockup } from '../utils/merchandiseMockup';
 import blankDrinkwareUrl from '../assets/images/merchandise/blank-drinkware.png';
 import type { AbadSizeSpec } from '../templates';
 
-import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION } from '../utils/photoPrivacy';
+import { PHOTO_NOTICE_VERSION } from '../utils/photoPrivacy';
 
 type Point = readonly [number, number];
 
@@ -95,14 +95,14 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
     const photo = photoRef.current;
     if (!drinkware || !frame || !photo || !mockupEnabled || !photoCleared || inFlight.current || result) return;
     const logoSide = requestedSide.current;
-    const transfer = logoSide ? `Pencahayaan sisi logo (hanya foto ${productName} kosong)` : `Mockup ${productName} (foto ${productName} kosong dan desain pada sisi ini)`;
-    if (!confirmPhotoTransfer(transfer, 'Google Nano Banana 2 melalui fal.ai')) return;
+    const consent = `Kirim foto ${productName} kosong ke Google Nano Banana 2 melalui fal.ai untuk pencahayaan sisi ${logoSide ? 'logo' : 'grafis'}? Foto Anda, grafis, dan logo tetap di perangkat. Penyedia dapat memproses foto produk di luar Indonesia. Informasi retensi tersedia di Kebijakan Privasi.`;
+    if (!window.confirm(consent)) return;
     const version = revision.current;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      const references = drinkwareReferenceImages(photo, frame, drinkware, logoSide);
+      const references = drinkwareLightingReference(photo, drinkware, logoSide);
       const response = await fetch(`/api/${productName}-mockup`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...references, side: logoSide ? 'logo' : 'graphic', photoConsent: PHOTO_NOTICE_VERSION }),
@@ -110,7 +110,7 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
       const data = await response.json();
       if (!response.ok || !data.imageDataUrl) throw new Error(data.error || 'Mockup AI belum tersedia.');
       if (version !== revision.current) return;
-      const image = logoSide ? await finishDrinkwareLogo(photo, frame, drinkware, data.imageDataUrl) : data.imageDataUrl;
+      const image = await finishDrinkwareMockup(photo, frame, drinkware, logoSide, data.imageDataUrl);
       if (version === revision.current) setResult(image);
     } catch (cause) {
       if (version === revision.current) setError(cause instanceof Error ? cause.message : 'Mockup AI belum tersedia.');
@@ -184,10 +184,10 @@ export function MerchandisePreview({ image, surface, product, name, previewRef, 
             <div className="grid min-w-0 justify-items-center gap-1">
               {result && <span>Pratinjau langsung</span>}
               <canvas ref={canvasRef} role="img" aria-label={`Desain pada ${name}`}
-            width={1000} height={740} className="block h-auto w-full max-w-[min(100%,81vh)] rounded-md" />
+            width={1000} height={740} className={`block h-auto w-full rounded-md ${result ? '' : 'max-w-[min(100%,81vh)]'}`} />
             </div>
             {result && <div className="grid min-w-0 content-start justify-items-center gap-1">
-              <span>{side ? 'Pencahayaan AI · Logo sesuai desain cetak' : 'Simulasi AI · Nano Banana 2'}</span>
+              <span>{side ? 'Pencahayaan AI · Logo sesuai desain cetak' : 'Pencahayaan AI · Grafis sesuai desain cetak'}</span>
               <img src={result} alt={`Simulasi AI ${productName} pada sisi ${side ? 'logo' : 'grafis'}`} className="h-auto w-full rounded-md" />
             </div>}
           </div>

@@ -126,7 +126,7 @@ export function paintDrinkwareMockup(canvas: HTMLCanvasElement, artwork: HTMLCan
 }
 
 // Transfer broad changes in illumination while preserving the photographed edges and print geometry.
-export async function finishDrinkwareLogo(photo: HTMLImageElement, frame: HTMLCanvasElement, product: Drinkware, aiImage: string) {
+export async function finishDrinkwareMockup(photo: HTMLImageElement, frame: HTMLCanvasElement, product: Drinkware, logoSide: boolean, aiImage: string) {
   const generated = new Image();
   generated.src = aiImage;
   await generated.decode();
@@ -137,7 +137,7 @@ export async function finishDrinkwareLogo(photo: HTMLImageElement, frame: HTMLCa
   const ctx = lighting.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Kanvas tidak tersedia.');
   const { width, height } = lighting;
-  ctx.drawImage(photo, surface.cropX[1], surface.cropY, surface.width, surface.height, 0, 0, width, height);
+  ctx.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height, 0, 0, width, height);
   const original = ctx.getImageData(0, 0, width, height);
   ctx.drawImage(generated, 0, 0, width, height);
   const relit = ctx.getImageData(0, 0, width, height);
@@ -149,11 +149,11 @@ export async function finishDrinkwareLogo(photo: HTMLImageElement, frame: HTMLCa
   }
   ctx.putImageData(relit, 0, 0);
   const result = document.createElement('canvas');
-  paintDrinkwareMockup(result, frame, photo, product, true, lighting);
+  paintDrinkwareMockup(result, frame, photo, product, logoSide, lighting);
   return result.toDataURL('image/png');
 }
 
-export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLCanvasElement, product: Drinkware, logoSide: boolean) {
+export function drinkwareLightingReference(photo: HTMLImageElement, product: Drinkware, logoSide: boolean) {
   const surface = DRINKWARE_PHOTOS[product];
   const reference = document.createElement('canvas');
   reference.width = surface.width;
@@ -163,11 +163,5 @@ export function drinkwareReferenceImages(photo: HTMLImageElement, artwork: HTMLC
   context.drawImage(photo, surface.cropX[logoSide ? 1 : 0], surface.cropY, surface.width, surface.height,
     0, 0, surface.width, surface.height);
   const blank = reference.toDataURL('image/jpeg', 0.92);
-  if (logoSide) return { blank, renderMode: 'lighting' };
-  const face = drinkwareFace(artwork, product, logoSide);
-  reference.width = Math.min(1000, face.width);
-  reference.height = Math.round(reference.width * face.height / face.width);
-  context.drawImage(artwork, face.left, face.top, face.width, face.height,
-    0, 0, reference.width, reference.height);
-  return { blank, artwork: reference.toDataURL('image/jpeg', 0.94) };
+  return { blank, renderMode: 'lighting' };
 }

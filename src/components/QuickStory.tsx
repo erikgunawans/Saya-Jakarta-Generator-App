@@ -8,8 +8,8 @@ import { downloadCanvasImage } from '../utils/exportImage';
 import { prepareCampaignCanvas } from '../utils/renderer';
 import { computeSubjectMetrics, prepareCitizenSegmentation, segmentCitizenPortrait } from '../utils/segmentation';
 
-const layout = LAYOUTS.find(template => template.id === 'P1')!;
-const scheme = COLOUR_SCHEMES.find(palette => palette.id === 'C1')!;
+const defaultLayout = LAYOUTS.find(template => template.id === 'P1')!;
+const defaultScheme = COLOUR_SCHEMES.find(palette => palette.id === 'C1')!;
 const steps = ['Tambah foto', 'Tulis cerita', 'Pratinjau dan unduh'];
 type StoryPhoto = Awaited<ReturnType<typeof segmentCitizenPortrait>> & { file: File; cutout?: Blob };
 const initialPosition: StoryPosition = { x: 0, y: 0, scale: 1 };
@@ -30,6 +30,8 @@ const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-line px-4 py-2 font-medium hover:underline';
 
 export function QuickStory({ active, onExit }: { active: boolean; onExit: () => void }) {
+  const [layout, setLayout] = useState(defaultLayout);
+  const [scheme, setScheme] = useState(defaultScheme);
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState<StoryPhoto | null>(null);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
@@ -60,7 +62,8 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   const [dragging, setDragging] = useState(false);
   const [shareFile, setShareFile] = useState<{ input: object; file: File } | null>(null);
   const [rendered, setRendered] = useState<{ frame: HTMLCanvasElement; input: object } | null>(null);
-  const [prepared, setPrepared] = useState<{ photo: StoryPhoto; draw: Awaited<ReturnType<typeof prepareCampaignCanvas>> } | null>(null);
+  const design = useMemo(() => ({ photo, layout, scheme }), [photo, layout, scheme]);
+  const [prepared, setPrepared] = useState<{ design: typeof design; draw: Awaited<ReturnType<typeof prepareCampaignCanvas>> } | null>(null);
   const drag = useRef<Gesture | null>(null);
   const livePosition = useRef(initialPosition);
   const title = useRef<HTMLHeadingElement>(null);
@@ -68,7 +71,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   const preview = useRef<HTMLCanvasElement>(null);
   const [previewScale, setPreviewScale] = useState(0.4);
   const caption = useMemo(() => parseCaption(story), [story]);
-  const renderInput = useMemo(() => ({ photo, caption, position }), [photo, caption, position]);
+  const renderInput = useMemo(() => ({ design, caption, position }), [design, caption, position]);
   const readyFrame = rendered?.input === renderInput && !previewError ? rendered.frame : null;
   const readyShare = shareFile && readyFrame && shareFile.input === renderInput && navigator.canShare?.({ files: [shareFile.file] })
     ? shareFile.file : null;
@@ -97,13 +100,14 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   }, [photoFile]);
 
   const draftSnapshot = useMemo<QuickStoryDraft>(() => ({
-    file: photoFile, cutout: photo?.cutout, story, rightsConfirmed, step, position,
-  }), [photoFile, photo?.cutout, story, rightsConfirmed, step, position]);
+    file: photoFile, cutout: photo?.cutout, story, rightsConfirmed, step, position, layoutId: layout.id, schemeId: scheme.id,
+  }), [photoFile, photo?.cutout, story, rightsConfirmed, step, position, layout, scheme]);
 
   useEffect(() => {
     if (draftMode !== 'editing' || dragging || draftBusy || conflict || (!photoFile && !story)) return;
     const saved = savedSnapshot.current;
     if (saved && saved.file === photoFile && saved.story === story && saved.rightsConfirmed === rightsConfirmed
+      && saved.layoutId === draftSnapshot.layoutId && saved.schemeId === draftSnapshot.schemeId
       && saved.step === step && saved.position === position && saved.cutout === draftSnapshot.cutout) return;
     let superseded = false;
     draftWrites.current = draftWrites.current.then(async () => {
@@ -130,19 +134,19 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   }, [active, draftMode, step]);
 
   useEffect(() => {
-    if (!active || !photo || prepared?.photo === photo) return;
+    if (!active || !photo || prepared?.design === design) return;
     let cancelled = false;
     void prepareCampaignCanvas({
       layout, scheme, treatment: 'A', caption: parseCaption(''),
       originalPhoto: null, cutoutPhoto: photo.image, cutoutMetrics: photo.metrics,
       institutionLogo: null, photoOffsetX: 0, photoOffsetY: 0, photoScale: 1,
     }).then(draw => {
-      if (!cancelled) setPrepared({ photo, draw });
+      if (!cancelled) setPrepared({ design, draw });
     }).catch(() => {
       if (!cancelled) setPreviewError('Aset pratinjau gagal dimuat. Periksa koneksi lalu coba lagi.');
     });
     return () => { cancelled = true; };
-  }, [active, photo, prepared, previewAttempt]);
+  }, [active, design, layout, scheme, photo, prepared, previewAttempt]);
 
   useLayoutEffect(() => {
     const canvas = preview.current;
@@ -154,11 +158,11 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [active, step]);
+  }, [active, step, layout]);
 
   useLayoutEffect(() => {
     const canvas = preview.current;
-    if (!active || step === 0 || !canvas || !prepared || prepared.photo !== photo) return;
+    if (!active || step === 0 || !canvas || !prepared || prepared.design !== design) return;
     try {
       prepared.draw(canvas, {
         caption, photoOffsetX: position.x, photoOffsetY: position.y, photoScale: position.scale, exportScale: previewScale,
@@ -168,7 +172,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     } catch {
       setPreviewError('Pratinjau gagal dibuat. Ubah cerita atau kembali untuk mencoba lagi.');
     }
-  }, [active, step, prepared, photo, caption, position, renderInput, previewScale]);
+  }, [active, step, prepared, design, caption, position, renderInput, previewScale]);
 
   useEffect(() => {
     if (step !== 2 || !readyFrame || !prepared || dragging || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return;
@@ -198,6 +202,11 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     void prepareCitizenSegmentation().catch(() => {
       // The upload retries initialization and reports any failure in context.
     });
+  }
+
+  function restoreDesign(saved?: QuickStoryDraft) {
+    setLayout(LAYOUTS.find(option => option.id === saved?.layoutId) ?? defaultLayout);
+    setScheme(COLOUR_SCHEMES.find(option => option.id === saved?.schemeId) ?? defaultScheme);
   }
 
   async function selectPhoto(file: File, restored?: QuickStoryDraft) {
@@ -243,6 +252,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
       if (restored) {
         const restoredStep = restored.rightsConfirmed ? restored.step : 0;
         savedSnapshot.current = { ...restored, step: restoredStep };
+        restoreDesign(restored);
         setStory(restored.story);
         setStep(restoredStep);
         setDraftMode('editing');
@@ -292,6 +302,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     if (draft.file) await selectPhoto(draft.file, draft);
     else {
       savedSnapshot.current = { ...draft, rightsConfirmed: false, step: 0, position: initialPosition };
+      restoreDesign(draft);
       setStory(draft.story);
       setDraftMode('editing');
     }
@@ -299,6 +310,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
 
   function clearDraftEditor() {
     savedSnapshot.current = null;
+    restoreDesign();
     setPhoto(null);
     setStory('');
     setRightsConfirmed(false);
@@ -331,6 +343,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
           clearDraftEditor();
           if (latest) {
             savedSnapshot.current = { ...latest, rightsConfirmed: false, step: 0, position: initialPosition };
+            restoreDesign(latest);
             setStory(latest.story);
           }
         }
@@ -497,6 +510,24 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
 
         <div key={step} className="quick-story-step">
         <h2 ref={heading} tabIndex={-1} className="text-xl">{steps[step]}</h2>
+        <div className="my-4 grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-semibold">Ukuran dan tata letak
+            <select value={layout.id} onChange={event => {
+              setLayout(LAYOUTS.find(option => option.id === event.target.value)!);
+              setDownloaded(false);
+            }} className="min-h-11 w-full rounded-lg border border-brand-line bg-brand-surface px-2">
+              {LAYOUTS.map(option => <option key={option.id} value={option.id}>{option.name} · {option.width} × {option.height}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">Skema warna
+            <select value={scheme.id} onChange={event => {
+              setScheme(COLOUR_SCHEMES.find(option => option.id === event.target.value)!);
+              setDownloaded(false);
+            }} className="min-h-11 w-full rounded-lg border border-brand-line bg-brand-surface px-2">
+              {COLOUR_SCHEMES.map(option => <option key={option.id} value={option.id}>{option.id} · {option.name}</option>)}
+            </select>
+          </label>
+        </div>
         {step === 0 && (
           <div className="mt-3 space-y-4">
             <div className="space-y-2 text-brand-quiet">
@@ -531,7 +562,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
         {step > 0 && (
           <div className="mt-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-brand-quiet">Potret feed · 1080 × 1350 px</p>
+              <p className="text-sm text-brand-quiet">{layout.name} · {layout.width} × {layout.height} px</p>
               {step === 1 && <button type="button" className={secondary} aria-expanded={expanded}
                 aria-controls="quick-story-artwork" onClick={() => setExpanded(value => !value)}>
                 {expanded ? 'Perkecil pratinjau' : 'Perbesar pratinjau'}
@@ -552,7 +583,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
               </div>
             )}
             <div id="quick-story-artwork" className="studio-canvas relative flex justify-center rounded-xl p-3">
-              {!rendered && !previewError && !comparing && <p role="status" className="absolute inset-0 grid place-items-center">Membuat pratinjau…</p>}
+              {!readyFrame && !previewError && !comparing && <p role="status" className="absolute inset-0 grid place-items-center">Membuat pratinjau…</p>}
               {comparing && <img src={originalUrl} alt="Foto asli sebelum latar dipisahkan" className="max-h-[55svh] max-w-full object-contain" />}
               <canvas key="artwork" ref={preview} width={layout.width} height={layout.height}
                 aria-label={`Pratinjau: ${caption.fullText}`}
@@ -561,7 +592,8 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
                 onPointerUp={endPortrait}
                 onPointerCancel={endPortrait}
                 onLostPointerCapture={endPortrait}
-                className={`aspect-[4/5] h-auto w-full rounded object-contain ${step === 2 || expanded ? 'max-w-[44svh]' : 'max-w-32'} ${step === 2 ? 'touch-none cursor-grab active:cursor-grabbing' : ''} ${comparing ? 'hidden' : rendered ? '' : 'invisible'}`} />
+                style={{ aspectRatio: `${layout.width} / ${layout.height}`, maxWidth: step === 2 || expanded ? `${55 * layout.width / layout.height}svh` : '8rem' }}
+                className={`h-auto w-full rounded object-contain ${step === 2 ? 'touch-none cursor-grab active:cursor-grabbing' : ''} ${comparing ? 'hidden' : readyFrame ? '' : 'invisible'}`} />
             </div>
           </div>
         )}
