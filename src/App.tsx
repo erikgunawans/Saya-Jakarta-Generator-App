@@ -1,3 +1,4 @@
+import { prefersDarkStudio, updateStudioFavicon } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
@@ -237,16 +238,11 @@ function getFormattedDate(): string {
 
 export default function App() {
   // Theme state (persists only UI dark mode preference, never uploaded photos)
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const saved = window.localStorage.getItem('saya-jakarta-theme');
-    if (saved === 'dark') return true;
-    if (saved === 'light') return false;
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  });
+  const [isDark, setIsDark] = useState<boolean>(prefersDarkStudio);
 
   useEffect(() => {
     const root = document.documentElement;
+    updateStudioFavicon(isDark);
     if (isDark) {
       root.classList.add('dark');
       window.localStorage.setItem('saya-jakarta-theme', 'dark');
