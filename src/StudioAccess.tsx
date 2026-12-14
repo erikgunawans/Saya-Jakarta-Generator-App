@@ -44,9 +44,9 @@ const demos = {
   mobile: {
     title: 'Demo HP',
     description: 'Buat poster dari foto, pilih warna, lalu unduh.',
-    src: '/demo/saya-jakarta-demo-hp.mp4?v=sampul-qr',
+    src: '/demo/saya-jakarta-demo-hp.mp4?v=galeri-desktop',
     poster: '/demo/poster.jpg?v=sampul-qr',
-    captions: '/demo/takarir-id.vtt?v=sampul-qr',
+    captions: '/demo/takarir-id.vtt?v=galeri-desktop',
     icon: Smartphone,
   },
   desktop: {
