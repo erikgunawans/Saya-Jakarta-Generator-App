@@ -1,3 +1,4 @@
+import { savesData, useGalleryPlayback } from './utils/useGalleryPlayback';
 import { PrivacyNotice } from './components/PrivacyNotice';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Monitor, Pause, Play, Smartphone, X } from 'lucide-react';
@@ -61,19 +62,12 @@ const demos = {
 type DemoId = keyof typeof demos;
 const demoIds: DemoId[] = ['mobile', 'desktop'];
 
-const motionPreference = '(prefers-reduced-motion: reduce)';
-
-function savesData() {
-  const browser = navigator as Navigator & { connection?: { saveData?: boolean } };
-  return browser.connection?.saveData === true;
-}
-
 export default function StudioAccess() {
   const [session, setSession] = useState<Session | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [background, setBackground] = useState({ current: 0, previous: null as number | null });
-  const [paused, setPaused] = useState(() => window.matchMedia(motionPreference).matches || savesData());
+  const { paused, setPaused, hidden } = useGalleryPlayback();
   const demoDialog = useRef<HTMLDialogElement>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
@@ -116,15 +110,6 @@ export default function StudioAccess() {
   }, [authenticated, privacyPage, signup]);
 
   useEffect(() => {
-    const preference = window.matchMedia(motionPreference);
-    const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setPaused(true);
-    };
-    preference.addEventListener('change', onChange);
-    return () => preference.removeEventListener('change', onChange);
-  }, []);
-
-  useEffect(() => {
     if (privacyPage) return;
     let active = true;
     const controller = new AbortController();
@@ -145,7 +130,7 @@ export default function StudioAccess() {
   }, [attempt, privacyPage]);
 
   useEffect(() => {
-    if (paused || demoOpen || authenticated || privacyPage) return;
+    if (paused || hidden || demoOpen || authenticated !== false || privacyPage) return;
     let cancelled = false;
     async function findNextImage() {
       for (let offset = 1; offset < exhibition.length && !cancelled; offset += 1) {
@@ -179,10 +164,11 @@ export default function StudioAccess() {
       window.clearTimeout(preload);
       window.clearInterval(timer);
     };
-  }, [authenticated, background.current, demoOpen, paused, privacyPage]);
+  }, [authenticated, background.current, demoOpen, hidden, paused, privacyPage]);
 
   if (privacyPage) return <PrivacyNotice />;
 
+  if (!session && !unavailable) return <main className="access-loading" role="status">Membuka studio…</main>;
   if (session?.authenticated) {
     return <Suspense fallback={<p className="access-loading" role="status">Membuka studio…</p>}><App /></Suspense>;
   }

@@ -542,7 +542,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
           <button
             type="button"
             onClick={handleDownloadSampleCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:underline whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:underline max-w-full whitespace-normal"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             <span>Unduh contoh CSV</span>
@@ -553,7 +553,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
               type="button"
               onClick={handleClearBatch}
               disabled={isExportingZip}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-2 text-xs font-medium text-brand-quiet transition-colors hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-2 text-xs font-medium text-brand-quiet transition-colors hover:underline max-w-full whitespace-normal"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Bersihkan batch</span>
@@ -565,7 +565,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
       {/* Controls Bar: 1. CSV Upload, 2. Photos Upload, 3. Batch Treatment */}
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. CSV File Picker */}
-        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex flex-wrap min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {csvFileName ? csvFileName : 'Pilih berkas CSV'}
@@ -576,7 +576,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                 : 'Pilih berkas .csv'}
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink max-w-full whitespace-normal">
             <Upload className="h-3.5 w-3.5" />
             <span>Unggah CSV</span>
           </span>
@@ -589,7 +589,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
         </label>
 
         {/* 2. Multi-Photo Picker */}
-        <label className="studio-detail-card flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
+        <label className="studio-detail-card flex flex-wrap min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border border-brand-line bg-brand-surface px-4 py-3.5 transition-colors hover:border-[#139BFA]">
           <div className="min-w-0">
             <div className="truncate text-xs font-medium text-brand-ink">
               {uploadedPhotos.length > 0
@@ -602,7 +602,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                 : 'Pilih banyak JPG/PNG/WebP sekaligus atau pakai ID prasetel'}
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-ink max-w-full whitespace-normal">
             <ImagePlus className="h-3.5 w-3.5" />
             <span>Pilih foto</span>
           </span>
@@ -894,7 +894,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                                 photoFilter: batchPhotoFilter,
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline max-w-full whitespace-normal"
                           >
                             <Eye className="h-3 w-3" />
                             <span>Pratinjau</span>
@@ -913,7 +913,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                                 photoFilter: batchPhotoFilter,
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded-md border border-brand-line bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-ink transition-colors hover:border-[#139BFA] hover:underline max-w-full whitespace-normal"
                           >
                             <Eye className="h-3 w-3" />
                             <span>Pratinjau</span>
@@ -983,7 +983,7 @@ export const BatchCsvSection: React.FC<BatchCsvSectionProps> = ({
                   onClick={() => {
                     cancelExportRef.current = true;
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3.5 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-brand-surface px-3.5 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline max-w-full whitespace-normal"
                 >
                   <X className="h-4 w-4" />
                   <span>Batalkan</span>

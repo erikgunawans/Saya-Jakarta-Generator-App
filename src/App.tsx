@@ -1,3 +1,4 @@
+import { useGalleryPlayback } from './utils/useGalleryPlayback';
 import { prefersDarkStudio, applyStudioTheme, saveStudioTheme } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
@@ -253,15 +254,14 @@ function Studio() {
   // Template Family switch above Step 1
   const [quickStoryOpen, setQuickStoryOpen] = useState(false);
   const [backgroundIndex, setBackgroundIndex] = useState(0);
-  const [backgroundPaused, setBackgroundPaused] = useState(
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
+  const { paused: backgroundPaused, setPaused: setBackgroundPaused, hidden: pageHidden } = useGalleryPlayback();
   const studioBackground = STUDIO_BACKGROUNDS[backgroundIndex];
 
   useEffect(() => {
-    if (backgroundPaused || quickStoryOpen) return;
+    if (backgroundPaused || pageHidden || quickStoryOpen) return;
     let cancelled = false;
     const timer = window.setInterval(async () => {
+      if (document.hidden) return;
       for (let step = 1; step < STUDIO_BACKGROUNDS.length && !cancelled; step++) {
         const nextIndex = (backgroundIndex + step) % STUDIO_BACKGROUNDS.length;
         const nextImage = new Image();
@@ -271,7 +271,7 @@ function Studio() {
         } catch {
           continue;
         }
-        if (!cancelled) setBackgroundIndex(nextIndex);
+        if (!cancelled && !document.hidden) setBackgroundIndex(nextIndex);
         break;
       }
     }, 8000);
@@ -279,7 +279,7 @@ function Studio() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [backgroundIndex, backgroundPaused, quickStoryOpen]);
+  }, [backgroundIndex, backgroundPaused, pageHidden, quickStoryOpen]);
 
   const [quickStoryStarted, setQuickStoryStarted] = useState(false);
   const quickStoryLauncher = useRef<HTMLButtonElement>(null);
@@ -424,6 +424,8 @@ function Studio() {
   const institutionLogoRequest = useRef(0);
 
   // Step 3: Position, scale & professional color grading filter
+  const [positioningPhoto, setPositioningPhoto] = useState(false);
+  useEffect(() => setPositioningPhoto(false), [originalImg, family]);
   const [photoOffsetX, setPhotoOffsetX] = useState(0);
   const [photoOffsetY, setPhotoOffsetY] = useState(0);
   const [photoScalePct, setPhotoScalePct] = useState(100);
@@ -1405,7 +1407,7 @@ function Studio() {
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!originalImg) return;
+    if (!originalImg || (e.pointerType !== 'mouse' && !positioningPhoto)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       active: true,
@@ -1420,7 +1422,7 @@ function Studio() {
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     const canvas = previewCanvasRef.current;
-    if (!drag || !drag.active || !canvas) return;
+    if (!drag || !drag.active || drag.pointerId !== e.pointerId || !canvas) return;
 
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
@@ -1458,6 +1460,18 @@ function Studio() {
     !needsPersonCutout &&
     !isProcessingCutout &&
     !isExporting;
+
+  const previewLayoutName = family === '5-abad' ? activeAbadTemplate.name : activeLayout.name;
+  const previewPhoto = PRESET_PHOTOS.find(preset => preset.id === selectedPresetId)?.title;
+  const previewCopy = family === '5-abad'
+    ? [...abadFitResult.headlineLines, ...abadFitResult.subheadlineLines, ...abadFitResult.bodyLines].join(' ')
+    : parsedCaption.fullText;
+  const previewDescription = [
+    previewLayoutName, `${currentCanvasWidth} × ${currentCanvasHeight} px.`,
+    originalImg ? `Foto: ${previewPhoto || originalFile?.name || 'foto pilihan'}.` : 'Belum ada foto.',
+    institutionLogo ? 'Logo instansi ditambahkan.' : '',
+    previewCopy,
+  ].filter(Boolean).join(' ');
 
   const exportBasename =
     family === '5-abad'
@@ -1539,7 +1553,7 @@ function Studio() {
             className="h-8 w-auto"
           />
 
-          <div className="flex items-center gap-2.5">
+          <div className="studio-header-actions flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
             {/* Prominent Atomic Bahasa Indonesia <-> English Switch */}
             {family !== 'ekspresi-pribadi' && <div
               role="group"
@@ -1694,6 +1708,8 @@ function Studio() {
                 key={item.id}
                 type="button"
                 role="tab"
+                id={`family-tab-${item.id}`}
+                aria-controls="family-workspace"
                 data-campaign={item.id}
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
@@ -1741,6 +1757,7 @@ function Studio() {
         </button>
         </div>
 
+        <div role="tabpanel" id="family-workspace" aria-labelledby={`family-tab-${family}`} tabIndex={0} className="min-w-0">
         <CitizenEditor active={family === 'ekspresi-pribadi'} />
         {family !== 'ekspresi-pribadi' && <div className="studio-campaign-workspace flex min-w-0 flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,380px)] lg:items-start">
           {/* Live preview and downloads */}
@@ -1862,12 +1879,13 @@ function Studio() {
                 <div className="relative inline-flex max-w-full items-center justify-center">
                   <canvas
                     ref={previewCanvasRef}
+                    role="img" aria-label="Pratinjau desain" aria-describedby="design-description"
                     onPointerDown={handleCanvasPointerDown}
                     onPointerMove={handleCanvasPointerMove}
                     onPointerUp={handleCanvasPointerUp}
                     onPointerCancel={handleCanvasPointerUp}
-                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full touch-none rounded border border-brand-line ${
-                      originalImg ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                    className={`${currentAspectClass} max-h-[70vh] w-auto max-w-full rounded border border-brand-line ${
+                      positioningPhoto && originalImg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-auto'
                     }`}
                   />
 
@@ -1969,6 +1987,13 @@ function Studio() {
                 </div>
               </div>
 
+              <p id="design-description" className="sr-only">{previewDescription}</p>
+              {originalImg && !showMerchandise && <button type="button"
+                aria-pressed={positioningPhoto} className="studio-option mt-2 min-h-11 px-3 text-sm"
+                onClick={() => setPositioningPhoto(value => !value)}>
+                {positioningPhoto ? 'Selesai menggeser foto' : 'Geser foto di kanvas'}
+              </button>}
+
               {isDrinkware && !showMerchandise && (
                 <div className="mt-2 grid grid-cols-2 text-center text-xs text-brand-quiet">
                   <span>Sisi grafis</span>
@@ -2024,7 +2049,8 @@ function Studio() {
                     </form>
                   </div>
                   <div className="studio-canvas flex justify-center rounded-lg p-3 sm:p-4">
-                    <canvas ref={enlargedPreviewRef} aria-label="Tampilan desain yang diperbesar" className="max-h-[72dvh] max-w-full rounded object-contain" />
+                    <p id="enlarged-design-description" className="sr-only">{previewDescription}</p>
+                    <canvas ref={enlargedPreviewRef} role="img" aria-describedby="enlarged-design-description" aria-label="Tampilan desain yang diperbesar" className="max-h-[72dvh] max-w-full rounded object-contain" />
                   </div>
                 </dialog>
                 <div className="studio-export-bar">
@@ -2048,7 +2074,7 @@ function Studio() {
                     type="button"
                     onClick={() => void handleDownload('png')}
                     disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg studio-primary-action px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg studio-primary-action px-4 py-2.5 text-xs font-semibold max-w-full whitespace-normal"
                   >
                     <Download className="h-4 w-4" />
                     <span>{pngLabel}</span>
@@ -2058,7 +2084,7 @@ function Studio() {
                     type="button"
                     onClick={() => void handleDownload('jpg')}
                     disabled={!canDownload}
-                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-4 py-2.5 text-xs font-medium text-brand-ink transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-45 max-w-full whitespace-normal"
                   >
                     <Download className="h-4 w-4" />
                     <span>Unduh JPG</span>
@@ -2131,9 +2157,9 @@ function Studio() {
                           aria-pressed={selected}
                           data-treatment={item.id}
                           onClick={() => handleTreatmentChange(item.id)}
-                          className="studio-option studio-photo-treatment flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left"
+                          className="studio-option studio-photo-treatment flex w-full flex-wrap items-start justify-between gap-3 px-3.5 py-2.5 text-left"
                         >
-                          <div>
+                          <div className="min-w-0 flex-[1_1_7rem]">
                             <div className="text-xs font-medium text-brand-ink">
                               {item.label}
                             </div>
@@ -3162,8 +3188,7 @@ function Studio() {
               </div>
 
               <p className="mt-1.5 text-xs font-normal text-brand-quiet">
-                Geser subjek langsung di kanvas pratinjau, atur skala, dan terapkan prasetel color
-                grading langsung pada foto sebelum dirender.
+                Atur posisi, ukuran, dan filter foto. Untuk menggeser dengan sentuhan, pilih “Geser foto di kanvas” pada pratinjau.
               </p>
 
               <div className="mt-4">
@@ -3191,6 +3216,21 @@ function Studio() {
                 </div>
               </div>
 
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {([
+                  ['Posisi horizontal', photoOffsetX, setPhotoOffsetX, currentCanvasWidth],
+                  ['Posisi vertikal', photoOffsetY, setPhotoOffsetY, currentCanvasHeight],
+                ] as const).map(([label, value, setOffset, dimension]) => (
+                  <label key={label} className="grid gap-1 text-xs font-medium">
+                    <span>{label} · {value} px</span>
+                    <input type="range" aria-label={label} aria-valuetext={`${value} piksel`}
+                      min={-Math.max(dimension, Math.abs(value))} max={Math.max(dimension, Math.abs(value))}
+                      step={1} value={value} disabled={!originalImg}
+                      onChange={event => setOffset(event.currentTarget.valueAsNumber)}
+                      className="min-h-11 w-full accent-[var(--action)]" />
+                  </label>
+                ))}
+              </div>
               {/* Professional Photo Color Grading Presets */}
               <div className="mt-5 border-t border-brand-line pt-4">
                 <div className="flex items-baseline justify-between gap-2">
@@ -3211,21 +3251,14 @@ function Studio() {
                   {PHOTO_FILTERS.map((preset) => {
                     const selected = preset.id === photoFilter;
                     return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={selected}
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => {
-                          setPhotoFilter(preset.id);
-                          if (preset.id !== 'normal' && photoFilterIntensity === 0) {
-                            setPhotoFilterIntensity(100);
-                          }
-                        }}
-                        className="studio-option group flex flex-col items-stretch overflow-hidden p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#139BFA]"
-                      >
-                        <div className="relative aspect-[16/10] w-full overflow-hidden rounded bg-brand-surface">
+                      <label key={preset.id}
+                        className="studio-option group relative flex cursor-pointer flex-col items-stretch overflow-hidden p-1.5 text-left">
+                        <input type="radio" name="photo-filter" checked={selected} aria-label={preset.label}
+                          className="sr-only" onChange={() => {
+                            setPhotoFilter(preset.id);
+                            if (preset.id !== 'normal' && photoFilterIntensity === 0) setPhotoFilterIntensity(100);
+                          }} />
+                        <span className="relative block aspect-[16/10] w-full overflow-hidden rounded bg-brand-surface">
                           {originalUrl ? (
                             <img
                               src={originalUrl}
@@ -3234,28 +3267,28 @@ function Studio() {
                               className={`h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03] ${preset.previewFilterClass}`}
                             />
                           ) : (
-                            <div className="grid h-full w-full grid-cols-3">
+                            <span className="grid h-full w-full grid-cols-3">
                               <span className={preset.tonePreviewClasses[0]} />
                               <span className={preset.tonePreviewClasses[1]} />
                               <span className={preset.tonePreviewClasses[2]} />
-                            </div>
+                            </span>
                           )}
-                        </div>
+                        </span>
 
-                        <div className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
-                          <div className="min-w-0">
-                            <div className="break-words text-xs font-medium leading-snug text-brand-ink">
+                        <span className="mt-1.5 flex items-start justify-between gap-1 px-0.5">
+                          <span className="block min-w-0">
+                            <span className="break-words text-xs font-medium leading-snug text-brand-ink">
                               {preset.label}
-                            </div>
-                            <div className="truncate text-[11px] font-normal leading-tight text-brand-quiet">
+                            </span>
+                            <span className="block truncate text-[11px] font-normal leading-tight text-brand-quiet">
                               {preset.subtitle}
-                            </div>
-                          </div>
+                            </span>
+                          </span>
                           {selected && (
                             <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#139BFA]" />
                           )}
-                        </div>
-                      </button>
+                        </span>
+                      </label>
                     );
                   })}
                 </div>
@@ -3303,7 +3336,7 @@ function Studio() {
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-stretch overflow-hidden rounded-lg border border-brand-line bg-brand-surface focus-within:border-[#139BFA] focus-within:ring-2 focus-within:ring-[#139BFA]">
+                <div className="studio-caption-input mt-3 flex items-stretch overflow-hidden rounded-lg border border-brand-line bg-brand-surface focus-within:border-[#139BFA] focus-within:ring-2 focus-within:ring-[#139BFA]">
                   <span className="flex items-center border-r border-brand-line bg-brand-surface px-3 text-sm font-bold text-brand-ink select-none">
                     Saya
                   </span>
@@ -3343,7 +3376,7 @@ function Studio() {
                   </div>
                 )}
 
-                <div className="mt-3.5 flex items-center justify-between gap-3">
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={handleSuggest}
@@ -3692,6 +3725,8 @@ function Studio() {
           </div>
 
         </div>}
+
+        </div>
 
         {/* Batch CSV Upload & Multi-PNG ZIP Export */}
         <BatchCsvSection

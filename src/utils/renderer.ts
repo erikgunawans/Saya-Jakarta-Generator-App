@@ -72,7 +72,7 @@ const resonanceOutlineCache = new Map<string, Path2D[]>();
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (new URL(src, document.baseURI).origin !== location.origin) img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Gagal memuat aset: ${src}`));
     img.src = src;
@@ -118,6 +118,8 @@ export function parseSvgIntrinsicSize(
 async function tryExtractSvgSize(
   src: string,
 ): Promise<{ width: number; height: number } | null> {
+  // The bundled campaign mark declares a square viewport and explicit image dimensions.
+  if (src === '/assets/cobrand-5abad.svg') return null;
   if (!/\.svg(?:$|\?)/i.test(src) && !src.startsWith('data:image/svg+xml')) {
     return null;
   }
