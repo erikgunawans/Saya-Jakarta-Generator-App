@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { auth, requireSession } from './auth.ts';
 import { brandSentenceCase } from './src/utils/brand.ts';
 import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
 import {
@@ -24,6 +25,8 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+app.use('/auth', auth);
+app.use('/api', requireSession);
 app.use(express.json({ limit: '25mb' }));
 
 function getGeminiClient() {

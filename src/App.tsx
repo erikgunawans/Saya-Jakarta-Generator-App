@@ -18,6 +18,7 @@ import {
   Quote,
   ScanFace,
   Loader2,
+  LogOut,
   Maximize2,
   Moon,
   RotateCcw,
@@ -1522,6 +1523,12 @@ export default function App() {
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               <span className="hidden sm:inline">{isDark ? 'Mode terang' : 'Mode gelap'}</span>
             </button>
+            <form action="/auth/logout" method="post">
+              <button type="submit" className="studio-sign-out" aria-label="Keluar" title="Keluar">
+                <LogOut size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </form>
           </div>
         </div>
 
