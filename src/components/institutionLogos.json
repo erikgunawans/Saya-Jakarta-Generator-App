@@ -133,5 +133,10 @@
     "color": "Ancol.svg",
     "white": "Ancol_light.svg",
     "black": "Ancol_dark.svg"
+  },
+  "Prakarsa_Warga": {
+    "color": "Prakarsa_Warga.svg",
+    "white": "Prakarsa_Warga_light.svg",
+    "black": "Prakarsa_Warga_dark.svg"
   }
 }
