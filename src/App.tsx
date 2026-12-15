@@ -2,6 +2,7 @@ import { useGalleryPlayback } from './utils/useGalleryPlayback';
 import { prefersDarkStudio, applyStudioTheme, saveStudioTheme } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
+import { FiveFingerPose } from './components/FiveFingerPose';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -777,7 +778,7 @@ function Studio() {
     if (mode) void runDeviceCutout(img, mode, jobId);
   };
 
-  const processUploadedFile = async (file: File, generation?: AbortSignal) => {
+  const processUploadedFile = async (file: File, generation?: AbortSignal, poseEdit = false) => {
     const loadId = ++photoLoadRef.current;
     setLoadingPresetId(null);
 
@@ -794,7 +795,7 @@ function Studio() {
 
       cutoutJobRef.current++;
       setSelectedPresetId(null);
-      setIsGeneratedPhoto(Boolean(generation));
+      if (!poseEdit) setIsGeneratedPhoto(Boolean(generation));
       setOriginalUrl(objectUrl);
       setOriginalImg(img);
       setOriginalFile(file);
@@ -804,12 +805,13 @@ function Studio() {
       setCutoutSource('none');
       setCutoutNotice(null);
       setIsProcessingCutout(false);
-      setPhotoOffsetX(0);
-      setPhotoOffsetY(0);
-      setPhotoScalePct(100);
-
+      if (!poseEdit) {
+        setPhotoOffsetX(0);
+        setPhotoOffsetY(0);
+        setPhotoScalePct(100);
+        setRightsConfirmed(Boolean(generation));
+      }
       clearPhotoAnalysis();
-      setRightsConfirmed(Boolean(generation));
 
       cutNewPhoto(img);
     } catch {
@@ -2948,6 +2950,14 @@ function Studio() {
                   </span>
                 </label>}
               </div>
+
+              {originalImg && photoPrivacy?.handPoseAvailable && !loadingPresetId && (
+                <FiveFingerPose key={originalImg.src} image={originalImg}
+                  allowed={rightsConfirmed || isGeneratedPhoto}
+                  getPhotoVersion={() => photoLoadRef.current}
+                  preparePhoto={prepareUploadForApi}
+                  applyPhoto={(file, signal) => processUploadedFile(file, signal, true)} />
+              )}
 
               {originalImg && photoPrivacy?.cloudEnabled && (
                 <div className="mt-4 space-y-2 rounded-lg border border-brand-line p-3">

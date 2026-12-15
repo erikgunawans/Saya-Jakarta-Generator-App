@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { auth, requireSession } from './auth.ts';
 import { PHOTO_NOTICE_VERSION } from './src/utils/photoPrivacy.ts';
-import { campaignTextProvider, generateWithFal, refineWithFal, renderDrinkwareWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
+import { campaignTextProvider, generateWithFal, refineWithFal, makeFiveFingerPose, renderDrinkwareWithFal, generateChat, ProviderError, useFalImages } from './ai-providers.ts';
 import { brandSentenceCase } from './src/utils/brand.ts';
 import { ensureOfficialHashtags } from './src/utils/campaignHashtags.ts';
 import {
@@ -39,6 +39,7 @@ function photoPrivacyConfig() {
   const cloudEnabled = contactConfigured && process.env.PHOTO_CLOUD_APPROVED === 'true';
   return {
     cloudEnabled,
+    handPoseAvailable: Boolean(process.env.FAL_KEY) && contactConfigured && process.env.HAND_POSE_APPROVED === 'true',
     refinementAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
       && (cloudEnabled || process.env.CUTOUT_REFINEMENT_APPROVED === 'true'),
     mugMockupAvailable: Boolean(process.env.FAL_KEY) && contactConfigured
@@ -56,7 +57,7 @@ app.get('/privacy/config', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(photoPrivacyConfig());
 });
 
-function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'refinementAvailable' | 'mugMockupAvailable' | 'tumblerMockupAvailable' = 'cloudEnabled') {
+function requirePhotoConsent(req: express.Request, res: express.Response, feature: 'cloudEnabled' | 'handPoseAvailable' | 'refinementAvailable' | 'mugMockupAvailable' | 'tumblerMockupAvailable' = 'cloudEnabled') {
   res.set('Cache-Control', 'no-store');
   if (!photoPrivacyConfig()[feature]) {
     res.status(403).json({ error: 'Pemrosesan foto di cloud belum diaktifkan. Gunakan pemrosesan di perangkat.' });
@@ -316,6 +317,22 @@ app.post('/api/generate-image', async (req, res) => {
     } else {
       res.status(502).json({ error: 'Layanan pembuatan foto belum tersedia. Periksa konfigurasi model dan coba lagi.' });
     }
+  }
+});
+
+app.post('/api/hand-pose', async (req, res) => {
+  if (!requirePhotoConsent(req, res, 'handPoseAvailable')) return;
+  const { imageBase64, mimeType } = req.body;
+  if (mimeType !== 'image/jpeg' || typeof imageBase64 !== 'string' || imageBase64.length > 3_900_000
+      || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    res.status(400).json({ error: 'Pilih foto potret yang valid.' });
+    return;
+  }
+  try {
+    res.json(await makeFiveFingerPose(`data:image/jpeg;base64,${imageBase64}`));
+  } catch (error) {
+    const limited = error instanceof ProviderError && error.status === 429;
+    res.status(limited ? 429 : 502).json({ error: limited ? 'Layanan sedang sibuk. Coba lagi nanti.' : 'Pose belum berhasil dibuat. Foto asli tetap tersedia.' });
   }
 });
 

@@ -52,11 +52,12 @@ export function PrivacyNotice() {
       </section>
       <section aria-labelledby="privacy-cloud">
         <h2 id="privacy-cloud" className="text-lg font-bold">Fitur AI dan penerima data</h2>
-        <p className="mt-2">{mockupProducts && !config?.cloudEnabled && !config?.refinementAvailable
+        <p className="mt-2">{mockupProducts && !config?.cloudEnabled && !config?.refinementAvailable && !config?.handPoseAvailable
           ? `Hanya fitur mockup ${mockupProducts} yang dapat mengirim desain berisi foto. Anda akan diminta menyetujui pengiriman setiap kali membuat mockup.`
-          : config?.cloudEnabled || config?.refinementAvailable
+          : config?.cloudEnabled || config?.refinementAvailable || config?.handPoseAvailable
           ? 'Pengiriman foto ke cloud hanya dilakukan setelah Anda memilih fitur dan mengonfirmasi pengiriman untuk fitur itu.'
           : 'Pengiriman foto ke fitur AI cloud dinonaktifkan sampai pengelola menyelesaikan tinjauan privasi.'}</p>
+        {config?.handPoseAvailable && <p className="mt-2">Untuk Salam 5 Jari, Anda dapat menyetujui pengiriman salinan potret yang diperkecil ke Nano Banana 3 dari Google melalui fal.ai. Anda dapat melihat hasilnya sebelum memasangnya pada desain.</p>}
         <p className="mt-2">Jika Anda memilih Perbaiki tepi dan menyetujui pengiriman, fal.ai menerima salinan foto untuk membuat masker transparansi dengan BiRefNet v2. Studio menerapkan masker pada foto asli di perangkat.</p>
         <p className="mt-2">Untuk pencahayaan mockup mug dan tumbler, hanya foto produk kosong yang dikirim ke Nano Banana 2 dari Google melalui fal.ai. Grafis, foto Anda, dan logo diterapkan di perangkat sesuai desain cetak. Edit foto menggunakan fal.ai, pemotongan cloud menggunakan Google Gemini, dan analisis kontras menggunakan {config?.analysisProvider ?? 'penyedia yang dicantumkan pada konfirmasi pengiriman'}. Server aplikasi di Vercel meneruskan salinan yang diperkecil. Layanan dapat memproses data di luar Indonesia. Retensi dapat berbeda menurut penyedia dan pengaturan akun.</p>
         <p className="mt-2">Jika Anda meminta AI membuat foto atau menyarankan kalimat, instruksi atau teks yang relevan dikirim ke penyedia AI yang dikonfigurasi. Hindari memasukkan nama lengkap, alamat, nomor identitas, atau data pribadi lainnya.</p>
