@@ -8,10 +8,14 @@ import { useImageExport } from './PhotoSave';
 import { prepareCampaignCanvas } from '../utils/renderer';
 import { computeSubjectMetrics, prepareCitizenSegmentation, segmentCitizenPortrait } from '../utils/segmentation';
 
+import { PhotoEditPreview } from './PhotoEditPreview';
+import { loadImageElement } from '../utils/photoEdits';
+import type { PhotoPrivacyConfig } from '../utils/photoPrivacy';
+
 const defaultLayout = LAYOUTS.find(template => template.id === 'P1')!;
 const defaultScheme = COLOUR_SCHEMES.find(palette => palette.id === 'C1')!;
 const steps = ['Tambah foto', 'Tulis cerita', 'Pratinjau dan unduh'];
-type StoryPhoto = Awaited<ReturnType<typeof segmentCitizenPortrait>> & { file: File; cutout?: Blob };
+type StoryPhoto = Awaited<ReturnType<typeof segmentCitizenPortrait>> & { file: File; source: HTMLImageElement; cutout?: Blob };
 const initialPosition: StoryPosition = { x: 0, y: 0, scale: 1 };
 const filename = 'saya-jakarta-cerita';
 const positionLimit = 330;
@@ -29,7 +33,7 @@ function measureGesture(points: Map<number, Point>) {
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg studio-primary-action px-4 py-2 font-semibold';
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-line px-4 py-2 font-medium hover:underline';
 
-export function QuickStory({ active, onExit }: { active: boolean; onExit: () => void }) {
+export function QuickStory({ active, onExit, privacy }: { active: boolean; privacy: PhotoPrivacyConfig | null; onExit: () => void }) {
   const { saveCanvas, saveFile, pngLabel } = useImageExport();
   const [layout, setLayout] = useState(defaultLayout);
   const [scheme, setScheme] = useState(defaultScheme);
@@ -76,6 +80,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
   const readyFrame = rendered?.input === renderInput && !previewError ? rendered.frame : null;
   const readyShare = shareFile && readyFrame && shareFile.input === renderInput && navigator.canShare?.({ files: [shareFile.file] })
     ? shareFile.file : null;
+  const photoVersion = useRef(0);
   const photoFile = photo?.file ?? null;
 
   useEffect(() => {
@@ -210,8 +215,9 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
     setScheme(COLOUR_SCHEMES.find(option => option.id === saved?.schemeId) ?? defaultScheme);
   }
 
-  async function selectPhoto(file: File, restored?: QuickStoryDraft) {
-    setLoadingPhoto(true);
+  async function selectPhoto(file: File, restored?: QuickStoryDraft, editSignal?: AbortSignal) {
+    const version = ++photoVersion.current;
+    if (!editSignal) setLoadingPhoto(true);
     setPhotoError('');
     const url = URL.createObjectURL(file);
     try {
@@ -220,6 +226,7 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
       try {
         await image.decode();
       } catch {
+        if (editSignal?.aborted || version !== photoVersion.current) return false;
         setPhotoError('Foto tidak dapat dibaca. Coba berkas JPG, PNG, atau WebP.');
         return false;
       }
@@ -239,17 +246,20 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
         }
       }
       if (!cutout) {
-        cutout = await segmentCitizenPortrait(image, () => setProcessingPhoto(true));
+        cutout = await segmentCitizenPortrait(image, () => { if (!editSignal) setProcessingPhoto(true); });
         if (cutout.image !== image) {
           cachedCutout = await fetch(cutout.image.src).then(response => response.blob()).catch(() => undefined);
         } else {
           cachedCutout = file;
         }
       }
+      if (editSignal?.aborted || version !== photoVersion.current) return false;
       setPreviewError('');
-      setPhoto({ ...cutout, file, cutout: cachedCutout });
-      setRightsConfirmed(restored?.rightsConfirmed ?? false);
-      setPosition(restored?.position ?? initialPosition);
+      setPhoto({ ...cutout, file, source: image, cutout: cachedCutout });
+      if (!editSignal) {
+        setRightsConfirmed(restored?.rightsConfirmed ?? false);
+        setPosition(restored?.position ?? initialPosition);
+      }
       if (restored) {
         const restoredStep = restored.rightsConfirmed ? restored.step : 0;
         savedSnapshot.current = { ...restored, step: restoredStep };
@@ -260,12 +270,34 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
       }
       return true;
     } catch {
+      if (editSignal?.aborted || version !== photoVersion.current) return false;
       setPhotoError('Subjek belum dapat dipisahkan. Coba foto dengan satu orang dan kepala terlihat utuh.');
       return false;
     } finally {
       URL.revokeObjectURL(url);
-      setLoadingPhoto(false);
-      setProcessingPhoto(false);
+      if (version === photoVersion.current) {
+        setLoadingPhoto(false);
+        setProcessingPhoto(false);
+      }
+    }
+  }
+
+  async function applyPhotoEdit(file: File, signal: AbortSignal, kind: 'pose' | 'edges') {
+    if (kind === 'pose') {
+      const applied = await selectPhoto(file, undefined, signal);
+      if (!applied && !signal.aborted) throw new Error('Foto hasil belum dapat dipasang.');
+      return;
+    }
+    const version = photoVersion.current;
+    const url = URL.createObjectURL(file);
+    try {
+      const image = await loadImageElement(url);
+      if (signal.aborted || version !== photoVersion.current) return;
+      const metrics = computeSubjectMetrics(image);
+      setPhoto(current => current && { ...current, image, metrics, cutout: file });
+      setPreviewError('');
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -560,6 +592,11 @@ export function QuickStory({ active, onExit }: { active: boolean; onExit: () => 
                   onChange={event => setRightsConfirmed(event.target.checked)} />
                 Saya berhak menggunakan foto ini.
               </label>
+              {active && !loadingPhoto && !conflict && (privacy?.handPoseAvailable || privacy?.refinementAvailable) && (
+                <PhotoEditPreview image={photo.source} allowed={rightsConfirmed}
+                  enablePose={privacy.handPoseAvailable} enableEdges={privacy.refinementAvailable}
+                  getPhotoVersion={() => photoVersion.current} applyPhoto={applyPhotoEdit} />
+              )}
             </>}
           </div>
         )}

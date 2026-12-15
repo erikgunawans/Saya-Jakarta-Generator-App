@@ -21,10 +21,10 @@ const initialDraft: PhotoSourceDraft = {
   prompt: '',
 };
 
-export function usePhotoSourceDraft() {
+export function usePhotoSourceDraft(source: PhotoSourceDraft['source'] = 'presets') {
   const [value, update] = useReducer(
     (draft: PhotoSourceDraft, changes: Partial<PhotoSourceDraft>) => ({ ...draft, ...changes }),
-    initialDraft,
+    { ...initialDraft, source },
   );
   return { value, update };
 }
@@ -248,14 +248,14 @@ export function AiPhotoGenerator({ aspectRatio, logoCorner, onPhoto, draft, edit
 }
 
 const photoSources = [
-  { id: 'presets', label: 'Galeri prasetel' },
   { id: 'device', label: 'Unggah foto' },
+  { id: 'presets', label: 'Galeri prasetel' },
   { id: 'ai', label: 'Generator foto AI' },
 ] as const;
 
 export function PhotoSourceTabs({ children, deviceUpload, ...generator }: AiPhotoGeneratorProps & { children: ReactNode; deviceUpload?: ReactNode }) {
   const id = useId();
-  const localDraft = usePhotoSourceDraft();
+  const localDraft = usePhotoSourceDraft(deviceUpload ? 'device' : 'presets');
   const { value, update } = generator.draft ?? localDraft;
   const sources = deviceUpload ? photoSources : photoSources.filter(tab => tab.id !== 'device');
   const source = value.source === 'device' && !deviceUpload ? 'presets' : value.source;

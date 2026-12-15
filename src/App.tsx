@@ -2,7 +2,8 @@ import { useGalleryPlayback } from './utils/useGalleryPlayback';
 import { prefersDarkStudio, applyStudioTheme, saveStudioTheme } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
 import { confirmPhotoTransfer, PHOTO_NOTICE_VERSION, type PhotoPrivacyConfig } from './utils/photoPrivacy';
-import { FiveFingerPose } from './components/FiveFingerPose';
+import { PhotoEditPreview } from './components/PhotoEditPreview';
+import { loadImageElement, prepareUploadForApi, refinePhotoEdges } from './utils/photoEdits';
 import { InstitutionLogoPicker } from './components/InstitutionLogoPicker';
 import { BackToTop } from './components/BackToTop';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -128,7 +129,6 @@ import {
   hasRealTransparency,
   segmentInBrowser,
   PersonNotDetected,
-  applyRefinementMask,
 } from './utils/segmentation';
 
 // Physical mockups from Chapter 5 of the 5 Abad Jakarta visual identity guideline.
@@ -179,15 +179,6 @@ interface PhotoVisionAnalysis {
   suggestion: string;
 }
 
-function loadImageElement(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Gagal membaca gambar.'));
-    img.src = src;
-  });
-}
-
 function prepareVisionPreviewForApi(img: HTMLImageElement): {
   imageBase64: string;
   mimeType: string;
@@ -209,26 +200,6 @@ function prepareVisionPreviewForApi(img: HTMLImageElement): {
     imageBase64: dataUrl.split(',')[1] || '',
     mimeType: 'image/jpeg',
   };
-}
-
-async function prepareUploadForApi(
-  img: HTMLImageElement,
-): Promise<{ imageBase64: string; mimeType: string }> {
-  const maxDim = 1600;
-
-  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Kanvas tidak tersedia.');
-  ctx.drawImage(img, 0, 0, w, h);
-
-  const mimeType = 'image/jpeg';
-  const dataUrl = canvas.toDataURL(mimeType, 0.92);
-  return { imageBase64: dataUrl.split(',')[1] || '', mimeType };
 }
 
 function getFormattedDate(): string {
@@ -645,18 +616,8 @@ function Studio() {
     setIsProcessingCutout(true);
     setCutoutNotice('Memperbaiki tepi foto…');
     try {
-      const payload = await prepareUploadForApi(originalImg);
+      const url = await refinePhotoEdges(originalImg, family === '5-abad' ? 'subject' : treatment);
       if (job !== cutoutJobRef.current) return;
-      const response = await fetch('/api/refine-cutout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, treatment: family === '5-abad' ? 'subject' : treatment, photoConsent: PHOTO_NOTICE_VERSION }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.mask) throw new Error(data.error || 'Masker belum tersedia.');
-      const mask = await loadImageElement(data.mask);
-      if (job !== cutoutJobRef.current) return;
-      const url = applyRefinementMask(originalImg, mask);
       const refined = await loadImageElement(url);
       if (job !== cutoutJobRef.current) return;
       setCutoutImg(refined);
@@ -1632,7 +1593,7 @@ function Studio() {
 
       {/* Main Workspace: Mobile puts preview on top (flex-col-reverse), Desktop puts controls left + preview right */}
       <main id="generator-workspace" tabIndex={-1} className="studio-main mx-auto max-w-[1920px] px-4 py-4 sm:px-6 lg:py-6">
-        {quickStoryStarted && <QuickStory active={quickStoryOpen} onExit={() => {
+        {quickStoryStarted && <QuickStory privacy={photoPrivacy} active={quickStoryOpen} onExit={() => {
           setQuickStoryOpen(false);
           requestAnimationFrame(() => quickStoryLauncher.current?.focus());
         }} />}
@@ -2952,10 +2913,9 @@ function Studio() {
               </div>
 
               {originalImg && photoPrivacy?.handPoseAvailable && !loadingPresetId && (
-                <FiveFingerPose key={originalImg.src} image={originalImg}
+                <PhotoEditPreview enablePose key={originalImg.src} image={originalImg}
                   allowed={rightsConfirmed || isGeneratedPhoto}
                   getPhotoVersion={() => photoLoadRef.current}
-                  preparePhoto={prepareUploadForApi}
                   applyPhoto={(file, signal) => processUploadedFile(file, signal, true)} />
               )}
 
