@@ -43,10 +43,10 @@ type Session = { authenticated: boolean; googleConfigured: boolean };
 const demos = {
   mobile: {
     title: 'Demo HP',
-    description: 'Buat poster dari foto, pilih warna, lalu unduh.',
-    src: '/demo/saya-jakarta-demo-hp.mp4?v=narasi-asli',
-    poster: '/demo/poster.jpg?v=sampul-qr',
-    captions: '/demo/takarir-id.vtt?v=narasi-asli',
+    description: 'Atur posisi foto, pilih warna, dan simpan poster dari HP.',
+    src: '/demo/saya-jakarta-demo-hp.mp4?v=atur-foto',
+    poster: '/demo/poster.jpg?v=atur-foto',
+    captions: '/demo/takarir-id.vtt?v=atur-foto',
     icon: Smartphone,
   },
   desktop: {
