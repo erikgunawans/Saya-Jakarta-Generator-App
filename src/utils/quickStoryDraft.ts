@@ -12,6 +12,7 @@ export interface QuickStoryDraft {
   cutout?: Blob;
   layoutId?: LayoutId;
   schemeId?: SchemeId;
+  showLowerCutout?: boolean;
   rightsConfirmed: boolean;
   step: number;
   position: StoryPosition;

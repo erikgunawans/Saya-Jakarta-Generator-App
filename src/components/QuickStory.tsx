@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { ArrowLeft, ArrowRight, Download, GitCompareArrows, ImagePlus, Share2 } from 'lucide-react';
 import { COLOUR_SCHEMES, LAYOUTS, WORD_LIMIT } from '../templates';
 import { loadQuickStoryDraft, saveQuickStoryDraft, type QuickStoryDraft, type SavedQuickStoryDraft, type StoryPosition } from '../utils/quickStoryDraft';
+import { LowerCircleOption } from './LowerCircleOption';
 import { CopyCaptionButton } from './CopyCaptionButton';
 import { parseCaption } from '../utils/caption';
 import { useImageExport } from './PhotoSave';
@@ -35,6 +36,7 @@ const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounde
 
 export function QuickStory({ active, onExit, privacy }: { active: boolean; privacy: PhotoPrivacyConfig | null; onExit: () => void }) {
   const { saveCanvas, saveFile, pngLabel } = useImageExport();
+  const [showLowerCutout, setShowLowerCutout] = useState(false);
   const [layout, setLayout] = useState(defaultLayout);
   const [scheme, setScheme] = useState(defaultScheme);
   const [step, setStep] = useState(0);
@@ -67,7 +69,7 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
   const [dragging, setDragging] = useState(false);
   const [shareFile, setShareFile] = useState<{ input: object; file: File } | null>(null);
   const [rendered, setRendered] = useState<{ frame: HTMLCanvasElement; input: object } | null>(null);
-  const design = useMemo(() => ({ photo, layout, scheme }), [photo, layout, scheme]);
+  const design = useMemo(() => ({ photo, layout, scheme, showLowerCutout }), [photo, layout, scheme, showLowerCutout]);
   const [prepared, setPrepared] = useState<{ design: typeof design; draw: Awaited<ReturnType<typeof prepareCampaignCanvas>> } | null>(null);
   const drag = useRef<Gesture | null>(null);
   const livePosition = useRef(initialPosition);
@@ -106,14 +108,15 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
   }, [photoFile]);
 
   const draftSnapshot = useMemo<QuickStoryDraft>(() => ({
-    file: photoFile, cutout: photo?.cutout, story, rightsConfirmed, step, position, layoutId: layout.id, schemeId: scheme.id,
-  }), [photoFile, photo?.cutout, story, rightsConfirmed, step, position, layout, scheme]);
+    file: photoFile, cutout: photo?.cutout, story, rightsConfirmed, step, position, layoutId: layout.id, schemeId: scheme.id, showLowerCutout,
+  }), [photoFile, photo?.cutout, story, rightsConfirmed, step, position, layout, scheme, showLowerCutout]);
 
   useEffect(() => {
     if (draftMode !== 'editing' || dragging || draftBusy || conflict || (!photoFile && !story)) return;
     const saved = savedSnapshot.current;
     if (saved && saved.file === photoFile && saved.story === story && saved.rightsConfirmed === rightsConfirmed
       && saved.layoutId === draftSnapshot.layoutId && saved.schemeId === draftSnapshot.schemeId
+      && Boolean(saved.showLowerCutout) === draftSnapshot.showLowerCutout
       && saved.step === step && saved.position === position && saved.cutout === draftSnapshot.cutout) return;
     let superseded = false;
     draftWrites.current = draftWrites.current.then(async () => {
@@ -143,7 +146,7 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
     if (!active || !photo || prepared?.design === design) return;
     let cancelled = false;
     void prepareCampaignCanvas({
-      layout, scheme, treatment: 'A', caption: parseCaption(''),
+      layout, scheme, showLowerCutout, treatment: 'A', caption: parseCaption(''),
       originalPhoto: null, cutoutPhoto: photo.image, cutoutMetrics: photo.metrics,
       institutionLogo: null, photoOffsetX: 0, photoOffsetY: 0, photoScale: 1,
     }).then(draw => {
@@ -152,7 +155,7 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
       if (!cancelled) setPreviewError('Aset pratinjau gagal dimuat. Periksa koneksi lalu coba lagi.');
     });
     return () => { cancelled = true; };
-  }, [active, design, layout, scheme, photo, prepared, previewAttempt]);
+  }, [active, design, layout, scheme, photo, prepared, previewAttempt, showLowerCutout]);
 
   useLayoutEffect(() => {
     const canvas = preview.current;
@@ -211,6 +214,7 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
   }
 
   function restoreDesign(saved?: QuickStoryDraft) {
+    setShowLowerCutout(saved?.showLowerCutout ?? false);
     setLayout(LAYOUTS.find(option => option.id === saved?.layoutId) ?? defaultLayout);
     setScheme(COLOUR_SCHEMES.find(option => option.id === saved?.schemeId) ?? defaultScheme);
   }
@@ -670,6 +674,9 @@ export function QuickStory({ active, onExit, privacy }: { active: boolean; priva
                 <input type="range" min={60} max={180} value={Math.round(position.scale * 100)} className="h-11 w-full accent-brand-ink"
                   onChange={event => setPosition({ ...position, scale: Number(event.target.value) / 100 })} />
               </label>
+              <div className="sm:col-span-3">
+                <LowerCircleOption checked={showLowerCutout} onChange={setShowLowerCutout} />
+              </div>
               <div className="flex flex-wrap gap-2 sm:col-span-3">
                 <button type="button" className={secondary} onClick={() => setPosition(initialPosition)}>Atur ulang posisi</button>
                 <button type="button" className={secondary} onClick={() => goTo(0)}>Ganti foto</button>

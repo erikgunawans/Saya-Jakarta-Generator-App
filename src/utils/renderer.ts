@@ -807,6 +807,7 @@ export interface RenderParams {
   institutionLogo: MeasuredLogo | null;
   photoOffsetX: number;
   photoOffsetY: number;
+  showLowerCutout?: boolean;
   photoScale: number; // 0.5 to 2.0
   photoFilter?: PhotoFilterId;
   photoFilterIntensity?: number; // 0 to 100
@@ -1028,7 +1029,7 @@ function drawCampaignCanvas(
       const drawX = cx - anchorImgX * scale + photoOffsetX;
       const drawY = cy - anchorImgY * scale + photoOffsetY;
 
-      // Clip to union of circle AND upper pop-out region above y = cy - 0.22 * r (bounded horizontally by circle tangents)
+      // Keep the upper cutout between the circle tangents.
       const clipPath = new Path2D();
       clipPath.arc(cx, cy, r, 0, Math.PI * 2, false);
       const topCutoffY = cy - 0.22 * r;
@@ -1043,6 +1044,11 @@ function drawCampaignCanvas(
             topCutoffY - layout.photoPanel.y,
           );
         }
+      }
+      if (params.showLowerCutout && cutoutPhoto) {
+        const panel = layout.photoPanel;
+        const bottom = layout.isSingleBackground ? layout.openQuote.y : panel.y + panel.h;
+        clipPath.rect(panel.x, cy, panel.w, bottom - cy);
       }
       ctx.clip(clipPath, 'nonzero');
       ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);

@@ -91,6 +91,7 @@ import studioKotaTua from './assets/images/preset_kota_tua_siang_1797077300111.j
 import studioBetawi from './assets/images/preset_ikon_betawi_1797077300520.jpg';
 
 import { brandSentenceCase } from './utils/brand';
+import { LowerCircleOption } from './components/LowerCircleOption';
 import { QuickStory } from './components/QuickStory';
 import { CitizenEditor } from './components/CitizenEditor';
 import { CopyCaptionButton } from './components/CopyCaptionButton';
@@ -400,6 +401,7 @@ function Studio() {
   useEffect(() => setPositioningPhoto(false), [originalImg, family]);
   const [photoOffsetX, setPhotoOffsetX] = useState(0);
   const [photoOffsetY, setPhotoOffsetY] = useState(0);
+  const [showLowerCutout, setShowLowerCutout] = useState(false);
   const [photoScalePct, setPhotoScalePct] = useState(100);
   const [photoFilter, setPhotoFilter] = useState<PhotoFilterId>('normal');
   const [photoFilterIntensity, setPhotoFilterIntensity] = useState(100);
@@ -1296,6 +1298,7 @@ function Studio() {
         layout: activeLayout,
         scheme: activeScheme,
         treatment,
+        showLowerCutout,
         caption: parsedCaption,
         logoLang: abadLogoLang,
         originalPhoto: originalImg,
@@ -1351,6 +1354,7 @@ function Studio() {
     photoOffsetX,
     photoOffsetY,
     photoScalePct,
+    showLowerCutout,
     photoFilter,
     photoFilterIntensity,
   ]);
@@ -1481,6 +1485,7 @@ function Studio() {
           layout: activeLayout,
           scheme: activeScheme,
           treatment,
+          showLowerCutout,
           caption: parsedCaption,
           logoLang: abadLogoLang,
           originalPhoto: originalImg,
@@ -3143,12 +3148,14 @@ function Studio() {
                     setPhotoOffsetX(0);
                     setPhotoOffsetY(0);
                     setPhotoScalePct(100);
+                    setShowLowerCutout(false);
                     setPhotoFilter('normal');
                     setPhotoFilterIntensity(100);
                   }}
                   disabled={
                     photoOffsetX === 0 &&
                     photoOffsetY === 0 &&
+                    !(family === 'saya-jakarta' && treatment === 'A' && showLowerCutout) &&
                     photoScalePct === 100 &&
                     photoFilter === 'normal'
                   }
@@ -3163,6 +3170,11 @@ function Studio() {
                 Atur posisi, ukuran, dan filter foto. Untuk menggeser dengan sentuhan, pilih “Geser foto di kanvas” pada pratinjau.
               </p>
 
+              {family === 'saya-jakarta' && treatment === 'A' && (
+                <div className="mt-4">
+                  <LowerCircleOption checked={showLowerCutout} onChange={setShowLowerCutout} />
+                </div>
+              )}
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs font-medium">
                   <label htmlFor="photo-scale" className="text-brand-ink">Skala foto</label>
