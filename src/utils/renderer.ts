@@ -1049,25 +1049,36 @@ function drawCampaignCanvas(
       if (params.elbowFrame?.enabled && cutoutPhoto) {
         const panel = layout.photoPanel;
         const bottom = layout.isSingleBackground ? layout.openQuote.y : panel.y + panel.h;
-        // Only reveal source pixels near a marked elbow. Keep the bottom centre
-        // of the circle closed even when the user chooses a broad area.
+        // Taper each reveal back to the original rim at the side and bottom.
+        // An isolated round brush can leave a notch between a bent arm and its sleeve.
         for (const point of params.elbowFrame.points) {
           if (!point) continue;
-          const x = drawX + point.x * drawW;
-          const y = drawY + point.y * drawH;
-          const middleGap = r * 0.16;
-          const left = x < cx ? panel.x : cx + middleGap;
-          const right = x < cx ? cx - middleGap : panel.x + panel.w;
-          if (x < left || x > right || y < cy || y > bottom) continue;
-          // Fit each reveal inside its own side of the artwork and above the quote.
-          const requestedRadius = metrics.height * scale * point.size / 200;
-          const rx = Math.min(requestedRadius, x - left, right - x);
-          const ry = Math.min(requestedRadius, bottom - y, y - cy);
-          if (rx <= 0 || ry <= 0) continue;
-          clipPath.moveTo(x + rx, y);
-          clipPath.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+          const dx = drawX + point.x * drawW - cx;
+          const dy = drawY + point.y * drawH - cy;
+          if (dy <= 0 || Math.abs(dx) < r * 0.16) continue;
+
+          const peak = Math.atan2(dy, Math.abs(dx));
+          const reach = metrics.height * scale * point.size / 200;
+          const extension = Math.hypot(dx, dy) + reach - r;
+          if (extension <= 0) continue;
+          const halfWidth = Math.min(Math.PI / 2, 0.42 + point.size / 55);
+          const start = Math.max(0, peak - halfWidth);
+          const end = Math.min(Math.PI / 2, peak + halfWidth);
+          const direction = Math.sign(dx);
+          clipPath.moveTo(cx, cy);
+          for (let i = 0; i <= 64; i++) {
+            // Traverse both sectors clockwise for the nonzero union with the circle.
+            const progress = direction > 0 ? i / 64 : 1 - i / 64;
+            const angle = start + (end - start) * progress;
+            const fraction = angle <= peak ? (peak - angle) / (peak - start) : (angle - peak) / (end - peak);
+            const radius = r + extension * (1 + Math.cos(Math.PI * fraction)) / 2;
+            clipPath.lineTo(cx + direction * radius * Math.cos(angle), cy + radius * Math.sin(angle));
+          }
           clipPath.closePath();
         }
+        ctx.beginPath();
+        ctx.rect(panel.x, panel.y, panel.w, bottom - panel.y);
+        ctx.clip();
       }
       ctx.clip(clipPath, 'nonzero');
       ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);
