@@ -1,3 +1,4 @@
+import type { ElbowFrame } from './elbowFrame';
 import type { LayoutId, SchemeId } from '../templates';
 
 export interface StoryPosition {
@@ -12,7 +13,7 @@ export interface QuickStoryDraft {
   cutout?: Blob;
   layoutId?: LayoutId;
   schemeId?: SchemeId;
-  showLowerCutout?: boolean;
+  elbowFrame?: ElbowFrame;
   rightsConfirmed: boolean;
   step: number;
   position: StoryPosition;

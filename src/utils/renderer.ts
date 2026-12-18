@@ -1,3 +1,4 @@
+import type { ElbowFrame } from './elbowFrame';
 import {
   ABAD_BODY_LINE_HEIGHT,
   ABAD_BODY_WEIGHT,
@@ -807,7 +808,7 @@ export interface RenderParams {
   institutionLogo: MeasuredLogo | null;
   photoOffsetX: number;
   photoOffsetY: number;
-  showLowerCutout?: boolean;
+  elbowFrame?: ElbowFrame;
   photoScale: number; // 0.5 to 2.0
   photoFilter?: PhotoFilterId;
   photoFilterIntensity?: number; // 0 to 100
@@ -1045,10 +1046,28 @@ function drawCampaignCanvas(
           );
         }
       }
-      if (params.showLowerCutout && cutoutPhoto) {
+      if (params.elbowFrame?.enabled && cutoutPhoto) {
         const panel = layout.photoPanel;
         const bottom = layout.isSingleBackground ? layout.openQuote.y : panel.y + panel.h;
-        clipPath.rect(panel.x, cy, panel.w, bottom - cy);
+        // Only reveal source pixels near a marked elbow. Keep the bottom centre
+        // of the circle closed even when the user chooses a broad area.
+        for (const point of params.elbowFrame.points) {
+          if (!point) continue;
+          const x = drawX + point.x * drawW;
+          const y = drawY + point.y * drawH;
+          const middleGap = r * 0.16;
+          const left = x < cx ? panel.x : cx + middleGap;
+          const right = x < cx ? cx - middleGap : panel.x + panel.w;
+          if (x < left || x > right || y < cy || y > bottom) continue;
+          // Fit each reveal inside its own side of the artwork and above the quote.
+          const requestedRadius = metrics.height * scale * point.size / 200;
+          const rx = Math.min(requestedRadius, x - left, right - x);
+          const ry = Math.min(requestedRadius, bottom - y, y - cy);
+          if (rx <= 0 || ry <= 0) continue;
+          clipPath.moveTo(x + rx, y);
+          clipPath.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+          clipPath.closePath();
+        }
       }
       ctx.clip(clipPath, 'nonzero');
       ctx.drawImage(gradedPhoto, drawX, drawY, drawW, drawH);

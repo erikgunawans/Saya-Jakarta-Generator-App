@@ -1,3 +1,4 @@
+import { emptyElbowFrame } from './utils/elbowFrame';
 import { useGalleryPlayback } from './utils/useGalleryPlayback';
 import { prefersDarkStudio, applyStudioTheme, saveStudioTheme } from './utils/theme';
 import { MerchandisePreview, MERCHANDISE_SURFACES, PRODUCT_MOCKUPS, type MerchandisePreviewHandle } from './components/MerchandisePreview';
@@ -401,7 +402,7 @@ function Studio() {
   useEffect(() => setPositioningPhoto(false), [originalImg, family]);
   const [photoOffsetX, setPhotoOffsetX] = useState(0);
   const [photoOffsetY, setPhotoOffsetY] = useState(0);
-  const [showLowerCutout, setShowLowerCutout] = useState(false);
+  const [elbowFrame, setElbowFrame] = useState(emptyElbowFrame);
   const [photoScalePct, setPhotoScalePct] = useState(100);
   const [photoFilter, setPhotoFilter] = useState<PhotoFilterId>('normal');
   const [photoFilterIntensity, setPhotoFilterIntensity] = useState(100);
@@ -760,6 +761,7 @@ function Studio() {
       setSelectedPresetId(null);
       if (!poseEdit) setIsGeneratedPhoto(Boolean(generation));
       setOriginalUrl(objectUrl);
+      setElbowFrame(emptyElbowFrame);
       setOriginalImg(img);
       setOriginalFile(file);
       setCutoutUrl(null);
@@ -864,6 +866,7 @@ function Studio() {
       setSelectedPresetId(preset.id);
       setRightsConfirmed(true);
       setOriginalUrl(objectUrl);
+      setElbowFrame(emptyElbowFrame);
       setOriginalImg(img);
       setOriginalFile(file);
       setCutoutUrl(null);
@@ -1022,6 +1025,7 @@ function Studio() {
     setSelectedPresetId(null);
     setLoadingPresetId(null);
     setOriginalUrl(null);
+    setElbowFrame(emptyElbowFrame);
     setOriginalImg(null);
     setOriginalFile(null);
     setCutoutUrl(null);
@@ -1298,7 +1302,7 @@ function Studio() {
         layout: activeLayout,
         scheme: activeScheme,
         treatment,
-        showLowerCutout,
+        elbowFrame,
         caption: parsedCaption,
         logoLang: abadLogoLang,
         originalPhoto: originalImg,
@@ -1354,7 +1358,7 @@ function Studio() {
     photoOffsetX,
     photoOffsetY,
     photoScalePct,
-    showLowerCutout,
+    elbowFrame,
     photoFilter,
     photoFilterIntensity,
   ]);
@@ -1485,7 +1489,7 @@ function Studio() {
           layout: activeLayout,
           scheme: activeScheme,
           treatment,
-          showLowerCutout,
+          elbowFrame,
           caption: parsedCaption,
           logoLang: abadLogoLang,
           originalPhoto: originalImg,
@@ -3148,14 +3152,14 @@ function Studio() {
                     setPhotoOffsetX(0);
                     setPhotoOffsetY(0);
                     setPhotoScalePct(100);
-                    setShowLowerCutout(false);
+                    setElbowFrame(emptyElbowFrame);
                     setPhotoFilter('normal');
                     setPhotoFilterIntensity(100);
                   }}
                   disabled={
                     photoOffsetX === 0 &&
                     photoOffsetY === 0 &&
-                    !(family === 'saya-jakarta' && treatment === 'A' && showLowerCutout) &&
+                    !(family === 'saya-jakarta' && treatment === 'A' && elbowFrame.enabled) &&
                     photoScalePct === 100 &&
                     photoFilter === 'normal'
                   }
@@ -3172,7 +3176,7 @@ function Studio() {
 
               {family === 'saya-jakarta' && treatment === 'A' && (
                 <div className="mt-4">
-                  <LowerCircleOption checked={showLowerCutout} onChange={setShowLowerCutout} />
+                  <LowerCircleOption frame={elbowFrame} photo={cutoutImg} onChange={setElbowFrame} />
                 </div>
               )}
               <div className="mt-4">
