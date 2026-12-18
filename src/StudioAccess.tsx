@@ -44,9 +44,9 @@ const demos = {
   mobile: {
     title: 'Demo HP',
     description: 'Atur posisi foto, pilih warna, dan simpan poster dari HP.',
-    src: '/demo/saya-jakarta-demo-hp.mp4?v=potret-warga',
+    src: '/demo/saya-jakarta-demo-hp.mp4?v=siku-jakpro',
     poster: '/demo/poster.jpg?v=atur-foto',
-    captions: '/demo/takarir-id.vtt?v=atur-foto',
+    captions: '/demo/takarir-id.vtt?v=siku-jakpro',
     icon: Smartphone,
   },
   desktop: {
